@@ -16,3 +16,6 @@ Thumbs.db
 
 # DVC cache (later)
 .dvc/cache
+
+data/raw/*
+data/processed/*
