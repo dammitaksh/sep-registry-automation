@@ -1,0 +1,22 @@
+name: Hello Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+
+jobs:
+  hello-job:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Print Hello World
+        run: echo "Hello from SEP CI Pipeline 🚀"
+
+      - name: Run Python Hello Script
+        run: |
+          python -c "print('Pipeline is working properly')"
