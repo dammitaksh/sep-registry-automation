@@ -1,0 +1,18 @@
+version: "3.9"
+
+services:
+  ingestion:
+    build: ./services/ingestion
+    container_name: ingestion_service
+
+  validation:
+    build: ./services/validation
+    container_name: validation_service
+    depends_on:
+      - ingestion
+
+  indexing:
+    build: ./services/indexing
+    container_name: indexing_service
+    depends_on:
+      - validation
