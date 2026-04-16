@@ -1,18 +1,101 @@
 version: "3.9"
 
 services:
+  # ============================================================
+  # Pipeline Services
+  # ============================================================
+
   ingestion:
     build: ./services/ingestion
-    container_name: ingestion_service
+    container_name: sep_ingestion
+    networks:
+      - sep_network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql://sep_user:sep_pass@postgres:5432/sep_registry
+      - ELASTICSEARCH_URL=http://elasticsearch:9200
 
   validation:
     build: ./services/validation
-    container_name: validation_service
+    container_name: sep_validation
+    networks:
+      - sep_network
     depends_on:
       - ingestion
+    environment:
+      - DATABASE_URL=postgresql://sep_user:sep_pass@postgres:5432/sep_registry
 
   indexing:
     build: ./services/indexing
-    container_name: indexing_service
+    container_name: sep_indexing
+    networks:
+      - sep_network
     depends_on:
       - validation
+      - elasticsearch
+    environment:
+      - DATABASE_URL=postgresql://sep_user:sep_pass@postgres:5432/sep_registry
+      - ELASTICSEARCH_URL=http://elasticsearch:9200
+
+  # ============================================================
+  # Data Services
+  # ============================================================
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: sep_postgres
+    restart: unless-stopped
+    networks:
+      - sep_network
+    environment:
+      POSTGRES_USER: sep_user
+      POSTGRES_PASSWORD: sep_pass
+      POSTGRES_DB: sep_registry
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sep_user -d sep_registry"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  elasticsearch:
+    image: elasticsearch:8.12.0
+    container_name: sep_elasticsearch
+    restart: unless-stopped
+    networks:
+      - sep_network
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+    volumes:
+      - esdata:/var/lib/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+# ============================================================
+# Persistent Volumes
+# ============================================================
+volumes:
+  pgdata:
+    driver: local
+  esdata:
+    driver: local
+
+# ============================================================
+# Network
+# ============================================================
+networks:
+  sep_network:
+    driver: bridge

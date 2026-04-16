@@ -1,20 +1,50 @@
+
+## Repository Structure
+
+```
 sep-pipeline/
-│
-├── data/ # raw + processed datasets
-├── src/ # actual pipeline code
-│ ├── ingestion/
-│ ├── processing/
-│ ├── enrichment/
-│
-├── notebooks/ # exploration (optional but useful)
-├── tests/ # later, but create folder now
-├── docs/ # architecture + diagrams
-│
-├── .env.example
+├── main.py                    # Root entry point (stub)
+├── requirements.txt           # Python dependencies
+├── Dockerfile                 # Root Docker image (Python 3.11-slim)
+├── docker-compose.yml         # Orchestrates 3 services
+├── .env.example               # DATABASE_URL, API_KEY, ELASTICSEARCH_URL
 ├── .gitignore
-├── requirements.txt
-├── Dockerfile
-├── README.md
+├── .dockerignore
+├── .dvcignore
+├── SEP_Tech_Stack_Decision.md # Architecture decision document
+├── README.md                  # Project overview (incomplete)
+│
+├── src/                       # ⚠️ EMPTY — intended for pipeline code
+│
+├── services/                  # Microservices (Docker containers)
+│   ├── ingestion/
+│   │   ├── main.py            # Stub: "Running ingestion service..."
+│   │   └── Dockerfile
+│   ├── validation/
+│   │   ├── main.py            # Stub: "Running validation service..."
+│   │   └── Dockerfile
+│   └── indexing/
+│       ├── main.py            # Stub: "Running indexing service..."
+│       └── Dockerfile
+│
+├── data/                      # Data directories (all empty)
+│   ├── raw/
+│   ├── processed/
+│   └── external/
+│
+├── notebooks/                 # ⚠️ EMPTY
+├── tests/                     # ⚠️ EMPTY
+├── docs/                      # ⚠️ EMPTY
+│
+├── .dvc/                      # DVC initialized
+│   └── config                 # Remote: s3://your-bucket/path (placeholder)
+│
+├── .github/workflows/
+│   ├── hello.yml              # Smoke test CI (echo + python -c)
+│   └── pipeline.yml           # Full CI: install, run, docker build, dvc
+│
+└── venv/                      # Local virtual environment
+```
 
 # SEP Data Lifecycle Pipeline
 
