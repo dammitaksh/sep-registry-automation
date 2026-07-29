@@ -25,7 +25,7 @@ graph TB
 
     subgraph Storage["Storage Layer"]
         PG["PostgreSQL 15<br/>(structured records)"]
-        ES["Elasticsearch 8.12<br/>(full-text search)"]
+        MS["Manticore Search 6.3<br/>(full-text & vector search)"]
         S3["S3 / MinIO<br/>(raw data staging)"]
         DVC["DVC<br/>(dataset versioning)"]
     end
@@ -79,7 +79,7 @@ flowchart LR
     D -->|"Rejected records"| R["Validation<br/>Report (JSON)"]
 
     E -->|"INSERT/UPDATE"| G["PostgreSQL"]
-    F -->|"Bulk index"| H["Elasticsearch"]
+    F -->|"Bulk index"| H["Manticore Search"]
 
     C -->|"Track version"| I["DVC<br/>(Git + data hash)"]
 
@@ -144,12 +144,12 @@ graph TB
 
         subgraph Data["Data Services"]
             PG["sep_postgres<br/>:5432"]
-            ES["sep_elasticsearch<br/>:9200"]
+            MS["sep_manticore<br/>:9308"]
         end
 
         subgraph Volumes["Persistent Volumes"]
             V1["pgdata"]
-            V2["esdata"]
+            V2["manticore_data"]
         end
     end
 
@@ -203,7 +203,7 @@ graph TB
 |---|---|
 | Language | Python 3.11 |
 | Input | Enriched records from PostgreSQL |
-| Output | Elasticsearch index (`sep_records`) |
+| Output | Manticore Search index (`sep_records`) |
 | Container | `sep-indexing:latest` |
 
 ---
@@ -213,7 +213,7 @@ graph TB
 | Service | Internal Port | External Port | Protocol |
 |---|---|---|---|
 | PostgreSQL | 5432 | 5432 | TCP |
-| Elasticsearch | 9200 | 9200 | HTTP |
+| Manticore Search | 9308 / 9306 | 9308 / 9306 | HTTP / SQL |
 | Ingestion | 8001 | 8001 | HTTP |
 | Validation | 8002 | 8002 | HTTP |
 | Indexing | 8003 | 8003 | HTTP |

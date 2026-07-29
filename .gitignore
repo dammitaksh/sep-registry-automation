@@ -2,6 +2,12 @@
 venv/
 __pycache__/
 *.pyc
+*.pyo
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
 
 # Env files
 .env
@@ -14,10 +20,13 @@ Thumbs.db
 # Logs
 *.log
 
-# DVC cache (later)
+# DVC cache
 .dvc/cache
 
+# Raw / processed data (tracked by DVC, not git)
 data/raw/*
 data/processed/*
 
-.dvc/cache
+# Scratch / local artifacts
+deliverables_audit.md
+Untitled.java

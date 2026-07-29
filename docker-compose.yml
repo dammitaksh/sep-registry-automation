@@ -1,4 +1,14 @@
-version: "3.9"
+# ==============================================================================
+# SEP Registry Pipeline - local demo stack
+#
+# Boot order is enforced by healthchecks, not by sleep timers:
+#   postgres + manticore (healthy) -> ingestion -> validation -> indexing
+#   ollama (healthy) -> ollama-init (models pulled) -> ai-agents
+#
+# Every pipeline service is a long-running FastAPI app exposing /health, so
+# `condition: service_healthy` is actually satisfiable and the trigger
+# endpoints can be driven from the host during a demo.
+# ==============================================================================
 
 services:
   # ============================================================
@@ -8,6 +18,7 @@ services:
   ingestion:
     build: ./services/ingestion
     container_name: sep_ingestion
+    restart: unless-stopped
     networks:
       - sep_network
     depends_on:
@@ -15,29 +26,147 @@ services:
         condition: service_healthy
     environment:
       - DATABASE_URL=postgresql://sep_user:sep_pass@postgres:5432/sep_registry
-      - ELASTICSEARCH_URL=http://elasticsearch:9200
+      - FIXTURES_PATH=/app/fixtures
+      - RAW_DATA_PATH=/app/data/raw
+      - AUDIT_LOG_PATH=/app/data/logs/ingestion_audit.log
+      - PIPELINE_VERSION=0.1.0
+      - PORT=8001
+    ports:
+      - "8001:8001"
+    volumes:
+      - raw_data:/app/data/raw
+      - pipeline_logs:/app/data/logs
 
   validation:
     build: ./services/validation
     container_name: sep_validation
+    restart: unless-stopped
     networks:
       - sep_network
     depends_on:
-      - ingestion
+      ingestion:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     environment:
       - DATABASE_URL=postgresql://sep_user:sep_pass@postgres:5432/sep_registry
+      - SCHEMA_PATH=/app/docs/data_schema.md
+      - RAW_DATA_PATH=/app/data/raw
+      - PROCESSED_DATA_PATH=/app/data/processed
+      - AUDIT_LOG_PATH=/app/data/logs/validation_audit.log
+      - PIPELINE_VERSION=0.1.0
+      - PORT=8002
+    ports:
+      - "8002:8002"
+    volumes:
+      - raw_data:/app/data/raw
+      - processed_data:/app/data/processed
+      - pipeline_logs:/app/data/logs
+      - ./docs:/app/docs:ro
 
   indexing:
     build: ./services/indexing
     container_name: sep_indexing
+    restart: unless-stopped
     networks:
       - sep_network
     depends_on:
-      - validation
-      - elasticsearch
+      validation:
+        condition: service_healthy
+      manticoresearch:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     environment:
       - DATABASE_URL=postgresql://sep_user:sep_pass@postgres:5432/sep_registry
-      - ELASTICSEARCH_URL=http://elasticsearch:9200
+      - MANTICORE_URL=http://manticoresearch:9308
+      - PROCESSED_DATA_PATH=/app/data/processed
+      - AUDIT_LOG_PATH=/app/data/logs/indexing_audit.log
+      - INDEX_NAME=sep_records
+      - PIPELINE_VERSION=0.1.0
+      - PORT=8003
+    ports:
+      - "8003:8003"
+    volumes:
+      - processed_data:/app/data/processed
+      - pipeline_logs:/app/data/logs
+
+  ai-agents:
+    build: ./services/ai-agents
+    container_name: sep_ai_agents
+    restart: unless-stopped
+    networks:
+      - sep_network
+    depends_on:
+      ollama-init:
+        condition: service_completed_successfully
+    environment:
+      - OLLAMA_HOST=http://ollama:11434/api
+      - OLLAMA_GENERATION_MODEL=qwen2.5:3b
+      - OLLAMA_EMBEDDING_MODEL=nomic-embed-text
+      # CPU inference is slow; the default 8s budget causes silent fallbacks.
+      - FALLBACK_TIMEOUT_MS=90000
+      - AUDIT_LOG_PATH=/app/data/logs/ai_agents_audit.log
+    ports:
+      - "8004:8004"
+    volumes:
+      - ai_agents_logs:/app/data/logs
+
+  # ============================================================
+  # AI Runtime
+  # ============================================================
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: sep_ollama
+    restart: unless-stopped
+    networks:
+      - sep_network
+    environment:
+      - OLLAMA_KEEP_ALIVE=24h
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_cache:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    # =========================================================================
+    # NOTE: For GPU acceleration on Linux/Windows hosts with NVIDIA GPUs,
+    # uncomment the deploy block below after installing NVIDIA Container Toolkit:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    # =========================================================================
+
+  # One-shot model bootstrap. Without this, ai-agents' startup smoke test
+  # exits(1) on a cold machine because the models were never pulled.
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: sep_ollama_init
+    networks:
+      - sep_network
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+    entrypoint: ["/bin/sh", "-c"]
+    command: >
+      "echo 'Pulling qwen2.5:3b (~2GB) and nomic-embed-text (~274MB)...';
+       ollama pull qwen2.5:3b &&
+       ollama pull nomic-embed-text &&
+       echo 'Model bootstrap complete.' && ollama list"
+    restart: "no"
+    volumes:
+      - ollama_cache:/root/.ollama
 
   # ============================================================
   # Data Services
@@ -64,25 +193,26 @@ services:
       timeout: 5s
       retries: 5
 
-  elasticsearch:
-    image: elasticsearch:8.12.0
-    container_name: sep_elasticsearch
+  manticoresearch:
+    image: manticoresearch/manticore:6.3.0
+    container_name: sep_manticore
     restart: unless-stopped
     networks:
       - sep_network
     environment:
-      - discovery.type=single-node
-      - xpack.security.enabled=false
-      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+      - EXTRA_OPTS=--log_level=info
     ports:
-      - "9200:9200"
+      - "9306:9306"
+      - "9308:9308"
+      - "9312:9312"
     volumes:
-      - esdata:/var/lib/elasticsearch/data
+      - manticore_data:/var/lib/manticore
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
-      interval: 15s
-      timeout: 10s
-      retries: 5
+      test: ["CMD-SHELL", "mysql -h127.0.0.1 -P9306 -e 'SHOW STATUS' >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
 
 # ============================================================
 # Persistent Volumes
@@ -90,7 +220,17 @@ services:
 volumes:
   pgdata:
     driver: local
-  esdata:
+  manticore_data:
+    driver: local
+  raw_data:
+    driver: local
+  processed_data:
+    driver: local
+  pipeline_logs:
+    driver: local
+  ai_agents_logs:
+    driver: local
+  ollama_cache:
     driver: local
 
 # ============================================================
