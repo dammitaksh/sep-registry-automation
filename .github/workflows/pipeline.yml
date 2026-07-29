@@ -7,30 +7,57 @@ on:
     branches: ["main"]
 
 jobs:
-  build:
+  # -----------------------------------------------------------------------
+  # Job 1: Ingestion unit tests (offline — no Docker or DB required)
+  # Covers: FR-01 (ingest fixtures), FR-03 (raw zone writes),
+  #         FR-04 (audit logging), FR-26 (independently testable stage)
+  # -----------------------------------------------------------------------
+  ingestion-tests:
+    name: Ingestion Unit Tests
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install dependencies
-        run: |
-          pip install -r requirements.txt
+      - name: Install ingestion dependencies
+        run: pip install -r services/ingestion/requirements.txt
+
+      - name: Run ingestion unit tests
+        working-directory: services/ingestion
+        run: pytest tests/ -v --tb=short
+
+  # -----------------------------------------------------------------------
+  # Job 2: Repo-level sanity check + Docker build
+  # -----------------------------------------------------------------------
+  build:
+    name: Root Build Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install root dependencies
+        run: pip install -r requirements.txt
 
       - name: Run basic check
-        run: |
-          python main.py
+        run: python main.py
 
-      - name: Build Docker Image
+      - name: Build Docker image
         run: docker build -t sep-pipeline .
 
       - name: Run DVC pipeline
         run: |
           pip install dvc
-          dvc repro || echo "No DVC pipeline defined yet"
+          dvc repro || echo "No DVC pipeline stages defined yet"

@@ -2,3 +2,8 @@ fastapi==0.135.3
 uvicorn==0.44.0
 pydantic==2.13.1
 psycopg[binary]>=3.2,<4
+
+# Testing
+pytest>=8.3,<9
+pytest-mock>=3.14,<4
+httpx2>=0.28,<1         # required by FastAPI TestClient (httpx2 replaces httpx for Starlette)
