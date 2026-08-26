@@ -308,6 +308,19 @@ services:
 
   # ============================================================
   # Airflow Orchestration (P4 — automates ingest→validate→index)
+  #
+  # Boot order (healthcheck-gated, same discipline as the rest of this file):
+  #   airflow-postgres (healthy) -> airflow-init (exits 0)
+  #                              -> airflow-webserver + airflow-scheduler
+  #
+  # AIRFLOW_HOME is deliberately left at the image default (/opt/airflow) and
+  # every volume mounts *under* it. The first cut of this used a custom
+  # AIRFLOW_HOME=/airflow: that path does not exist in the image, so Docker
+  # created it (and its subdirs) owned by root, while the container runs as
+  # UID 50000 -- the webserver then died on startup with
+  # `PermissionError: [Errno 13] ... '/airflow/logs/scheduler'`. Mounting onto
+  # /opt/airflow/* instead means each empty named volume is seeded from the
+  # image's own directory, ownership included, so no chown/root hack is needed.
   # ============================================================
 
   airflow-postgres:
@@ -321,6 +334,7 @@ services:
       - POSTGRES_PASSWORD=airflow
       - POSTGRES_DB=airflow
     ports:
+      # 5433 on the host: 5432 is already taken by the SEP registry Postgres.
       - "5433:5432"
     volumes:
       - airflow_pg_data:/var/lib/postgresql/data
@@ -331,6 +345,38 @@ services:
       retries: 5
       start_period: 10s
 
+  # One-shot bootstrap: creates the metadata schema and the admin user, then
+  # exits 0. Same pattern as ollama-init above -- `Exited (0)` is success.
+  # Both long-running Airflow services wait on it so neither ever starts
+  # against an un-migrated database.
+  airflow-init:
+    image: apache/airflow:2.7.3-python3.11
+    container_name: sep_airflow_init
+    networks:
+      - sep_network
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+    environment:
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql://airflow:airflow@airflow-postgres:5432/airflow
+    volumes:
+      - airflow_logs:/opt/airflow/logs
+      - airflow_plugins:/opt/airflow/plugins
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        airflow db migrate
+        airflow users list | grep -qw "${AIRFLOW_WWW_USER_USERNAME:-admin}" \
+          || airflow users create \
+               --username "${AIRFLOW_WWW_USER_USERNAME:-admin}" \
+               --password "${AIRFLOW_WWW_USER_PASSWORD:-admin}" \
+               --firstname Admin --lastname User \
+               --role Admin --email admin@localhost
+        echo "[airflow-init] metadata DB migrated, admin user present."
+
   airflow-webserver:
     image: apache/airflow:2.7.3-python3.11
     container_name: sep_airflow_webserver
@@ -338,32 +384,35 @@ services:
     networks:
       - sep_network
     depends_on:
-      airflow-postgres:
-        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
     environment:
-      - AIRFLOW_HOME=/airflow
-      - AIRFLOW__CORE__DAGS_FOLDER=/airflow/dags
+      - AIRFLOW__CORE__DAGS_FOLDER=/opt/airflow/dags
       - AIRFLOW__CORE__LOAD_EXAMPLES=False
-      - AIRFLOW__CORE__UNIT_TEST_MODE=False
-      - AIRFLOW__CORE__EXPOSE_CONFIG=True
-      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql://airflow:airflow@airflow-postgres:5432/airflow
-      - AIRFLOW__WEBSERVER__SECRET_KEY=airflow-secret-key-local-only
       - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=True
-      - _AIRFLOW_WWW_USER_CREATE=true
-      - _AIRFLOW_WWW_USER_USERNAME=admin
-      - _AIRFLOW_WWW_USER_PASSWORD=admin
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql://airflow:airflow@airflow-postgres:5432/airflow
+      - AIRFLOW__WEBSERVER__SECRET_KEY=${AIRFLOW__WEBSERVER__SECRET_KEY:-airflow-secret-key-local-only}
+      # Airflow reads connections from AIRFLOW_CONN_* directly, so the three
+      # HTTP connections the DAG needs exist at boot -- no "add 3 connections
+      # in the UI" manual step, and nothing to re-create after `down -v`.
+      - AIRFLOW_CONN_SEP_INGESTION=http://ingestion:8001
+      - AIRFLOW_CONN_SEP_VALIDATION=http://validation:8002
+      - AIRFLOW_CONN_SEP_INDEXING=http://indexing:8003
+      # Full AI pass by default; set false for a fast deterministic run.
+      - SEP_PIPELINE_AI=${SEP_PIPELINE_AI:-true}
     ports:
+      # 8081 on the host: 8080 is commonly taken on a dev box.
       - "8081:8080"
     volumes:
-      - ./dags:/airflow/dags
-      - airflow_logs:/airflow/logs
-      - airflow_plugins:/airflow/plugins
+      - ./dags:/opt/airflow/dags:ro
+      - airflow_logs:/opt/airflow/logs
+      - airflow_plugins:/opt/airflow/plugins
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
-      interval: 30s
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]
+      interval: 15s
       timeout: 10s
-      retries: 5
-      start_period: 30s
+      retries: 10
+      start_period: 45s
     command: webserver
 
   airflow-scheduler:
@@ -373,27 +422,32 @@ services:
     networks:
       - sep_network
     depends_on:
-      airflow-postgres:
-        condition: service_healthy
-      airflow-webserver:
-        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
     environment:
-      - AIRFLOW_HOME=/airflow
-      - AIRFLOW__CORE__DAGS_FOLDER=/airflow/dags
+      - AIRFLOW__CORE__DAGS_FOLDER=/opt/airflow/dags
       - AIRFLOW__CORE__LOAD_EXAMPLES=False
       - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql://airflow:airflow@airflow-postgres:5432/airflow
-      - AIRFLOW__WEBSERVER__SECRET_KEY=airflow-secret-key-local-only
+      - AIRFLOW__WEBSERVER__SECRET_KEY=${AIRFLOW__WEBSERVER__SECRET_KEY:-airflow-secret-key-local-only}
+      # Airflow reads connections from AIRFLOW_CONN_* directly, so the three
+      # HTTP connections the DAG needs exist at boot -- no "add 3 connections
+      # in the UI" manual step, and nothing to re-create after `down -v`.
+      - AIRFLOW_CONN_SEP_INGESTION=http://ingestion:8001
+      - AIRFLOW_CONN_SEP_VALIDATION=http://validation:8002
+      - AIRFLOW_CONN_SEP_INDEXING=http://indexing:8003
+      # Full AI pass by default; set false for a fast deterministic run.
+      - SEP_PIPELINE_AI=${SEP_PIPELINE_AI:-true}
     volumes:
-      - ./dags:/airflow/dags
-      - airflow_logs:/airflow/logs
-      - airflow_plugins:/airflow/plugins
+      - ./dags:/opt/airflow/dags:ro
+      - airflow_logs:/opt/airflow/logs
+      - airflow_plugins:/opt/airflow/plugins
     command: scheduler
     healthcheck:
-      test: ["CMD-SHELL", "airflow jobs check --job-type SchedulerJob --hostname $${HOSTNAME}"]
+      test: ["CMD-SHELL", "airflow jobs check --job-type SchedulerJob --hostname $${HOSTNAME} || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 5
-      start_period: 30s
+      start_period: 45s
 
 # ============================================================
 # Persistent Volumes

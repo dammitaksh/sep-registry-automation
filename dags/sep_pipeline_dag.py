@@ -1,106 +1,112 @@
 """
-SEP Pipeline Orchestration DAG
+sep_pipeline_orchestration -- the scheduler the pipeline never had.
 
-Automatically orchestrates the three pipeline stages:
-  1. Ingest (POST /ingest) — read fixtures + ETSI CSV, write to raw_data
-  2. Validate (POST /validate) — schema check, dedup, enrich, write to Postgres
-  3. Index (POST /index) — build Manticore index
+Until now the three ETL stages were driven by hand, in order, with curl:
 
-Schedule: Daily at 02:00 UTC
-Retry: 3 attempts per task, 60s delay between retries
-Dependencies: Ingest → Validate → Index (fail-fast; if one fails, downstream don't run)
+    POST :8001/ingest  ->  POST :8002/validate  ->  POST :8003/index
+
+Nothing chained them; skipping a step just made the next one return 400.
+This DAG is that chain, on a schedule, with retries and a run history.
+
+It calls exactly the same HTTP endpoints a human would, so the services
+themselves needed no changes and remain independently runnable (FR-26).
+
+Connections are supplied as AIRFLOW_CONN_* environment variables in
+docker-compose.yml, so there is no manual "create three connections in the
+UI" step -- see AIRFLOW_SETUP.md.
 """
 
-from airflow import DAG
-from airflow.operators.http import SimpleHttpOperator
+from __future__ import annotations
+
+import json
+import os
 from datetime import datetime, timedelta
-import logging
 
-logger = logging.getLogger(__name__)
+from airflow import DAG
+from airflow.providers.http.operators.http import SimpleHttpOperator
 
-# Default arguments (apply to all tasks)
+# CPU inference costs 30-150s per generation call, so a full AI pass over
+# /validate was measured at 275s for 11 records. Set SEP_PIPELINE_AI=false to
+# run the stages deterministically (what tests/integration/ uses) -- the query
+# string is the documented per-stage switch, identical to `?ai=false` by hand.
+_AI_ENABLED = os.getenv("SEP_PIPELINE_AI", "true").strip().lower() != "false"
+_AI_QS = "" if _AI_ENABLED else "?ai=false"
+
 default_args = {
-    'owner': 'sep-pipeline',
-    'description': 'SEP Registry automatic pipeline orchestration',
-    'retries': 3,  # Retry up to 3 times on failure
-    'retry_delay': timedelta(seconds=60),  # Wait 60 seconds between retries
-    'start_date': datetime(2026, 8, 26),
-    'catchup': False,  # Don't backfill missed runs
+    "owner": "sep-pipeline",
+    # Transient causes only -- a Postgres connection blip, Manticore mid-restart.
+    # A 400 ("raw zone is empty") is deterministic and will fail all 3 attempts,
+    # which is the correct outcome: it means the previous stage produced nothing.
+    "retries": 3,
+    "retry_delay": timedelta(seconds=60),
+    "retry_exponential_backoff": True,
 }
 
-# DAG definition
-dag = DAG(
-    'sep_pipeline_orchestration',
+
+def _summarise(stage: str):
+    """Log the stage's own run summary into the Airflow task log.
+
+    Without this the task log only proves HTTP 200; with it, the counts the
+    runbook documents by hand (records_read / records_valid / records_indexed)
+    are visible per run in the UI, and stay queryable in the Airflow DB.
+    """
+
+    def _filter(response):
+        try:
+            body = response.json()
+        except ValueError:
+            print(f"[{stage}] non-JSON response: {response.text[:500]}")
+            return None
+        print(f"[{stage}] {json.dumps(body, indent=2, default=str)[:4000]}")
+        return body
+
+    return _filter
+
+
+with DAG(
+    dag_id="sep_pipeline_orchestration",
+    description="Ingest -> validate -> index the SEP registry",
     default_args=default_args,
-    description='Ingest → Validate → Index SEP declarations daily',
-    schedule_interval='0 2 * * *',  # Cron: Daily at 02:00 UTC
-    tags=['sep', 'pipeline', 'orchestration'],
-    max_active_runs=1,  # Only allow one run at a time
-)
+    start_date=datetime(2026, 8, 26),
+    schedule="0 2 * * *",  # 02:00 UTC daily -- off-peak, results ready by morning
+    catchup=False,  # a missed night is not worth replaying; the sources are cumulative
+    max_active_runs=1,  # stages share the raw/processed volumes; never overlap runs
+    tags=["sep", "etl"],
+) as dag:
+    ingest = SimpleHttpOperator(
+        task_id="ingest",
+        http_conn_id="sep_ingestion",
+        endpoint=f"/ingest{_AI_QS}",
+        method="POST",
+        response_check=lambda r: r.status_code == 200,
+        response_filter=_summarise("ingest"),
+        execution_timeout=timedelta(minutes=10),
+    )
 
-# ============================================================
-# Task 1: Ingest
-# ============================================================
-ingest_task = SimpleHttpOperator(
-    task_id='ingest',
-    http_conn_id='sep_ingestion',
-    endpoint='/ingest',
-    method='POST',
-    response_check=lambda response: response.status_code == 200,
-    do_xcom_push=True,  # Push response to XCom for downstream tasks
-    dag=dag,
-)
+    validate = SimpleHttpOperator(
+        task_id="validate",
+        http_conn_id="sep_validation",
+        endpoint=f"/validate{_AI_QS}",
+        method="POST",
+        response_check=lambda r: r.status_code == 200,
+        response_filter=_summarise("validate"),
+        # The slowest stage by far: 4 enrichment agents per record on CPU.
+        execution_timeout=timedelta(minutes=30),
+    )
 
-# ============================================================
-# Task 2: Validate
-# ============================================================
-validate_task = SimpleHttpOperator(
-    task_id='validate',
-    http_conn_id='sep_validation',
-    endpoint='/validate',
-    method='POST',
-    response_check=lambda response: response.status_code == 200,
-    do_xcom_push=True,
-    dag=dag,
-)
+    index = SimpleHttpOperator(
+        task_id="index",
+        http_conn_id="sep_indexing",
+        endpoint=f"/index{_AI_QS}",
+        method="POST",
+        response_check=lambda r: r.status_code == 200,
+        response_filter=_summarise("index"),
+        execution_timeout=timedelta(minutes=15),
+    )
 
-# ============================================================
-# Task 3: Index
-# ============================================================
-index_task = SimpleHttpOperator(
-    task_id='index',
-    http_conn_id='sep_indexing',
-    endpoint='/index',
-    method='POST',
-    response_check=lambda response: response.status_code == 200,
-    do_xcom_push=True,
-    dag=dag,
-)
-
-# ============================================================
-# Task Dependencies (execution order)
-# ============================================================
-# ingest must complete successfully before validate can run
-# validate must complete successfully before index can run
-ingest_task >> validate_task >> index_task
-
-# ============================================================
-# DAG Behavior
-# ============================================================
-# If ingest fails:
-#   → Airflow retries ingest 3 times
-#   → If all 3 retries fail, mark DAG as failed
-#   → validate and index do NOT run (dependency gate)
-#
-# If validate fails:
-#   → Airflow retries validate 3 times
-#   → If all 3 retries fail, mark DAG as failed
-#   → index does NOT run (dependency gate)
-#
-# If index fails:
-#   → Airflow retries index 3 times
-#   → If all 3 retries fail, mark DAG as failed
-#
-# If all tasks succeed:
-#   → DAG status is success
-#   → Next run scheduled for tomorrow 02:00 UTC
+    # Strictly sequential, and each edge is a real data dependency, not just
+    # ordering: validate reads what ingest wrote to the raw volume, index reads
+    # what validate wrote to the processed volume. A failed upstream leaves the
+    # downstream stage with nothing to do, so Airflow's default trigger rule
+    # (all_success) skipping it is exactly the behaviour we want.
+    ingest >> validate >> index

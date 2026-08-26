@@ -64,14 +64,30 @@ Full detail and exact timings: [DEMO_RUNBOOK.md §2](DEMO_RUNBOOK.md#2-cold-star
 
 ---
 
-## 3. The pipeline is NOT auto-chained — you trigger every stage by hand
+## 3. The stages chain only if Airflow is running — otherwise you trigger each by hand
 
-This is the single most important fact about how this system executes: **there is
-no cron, no message queue, no orchestrator calling one stage from the next.**
-Each of the three Python services exposes an HTTP endpoint that runs one stage
-when POSTed to. Nothing calls the next stage automatically. `docs/architecture.md`'s
-diagrams imply a connected pipeline (`ING --> VAL --> ENR --> IDX`) — that arrow
-is aspirational; in the actual code it's you running three `curl` commands in order.
+**Updated 2026-08-26 (P4).** This section used to open by saying there was no
+cron, no message queue, and no orchestrator. That is no longer true, with one
+important qualification: the chaining lives *outside* the services, not inside
+them.
+
+Each of the three Python services still exposes an HTTP endpoint that runs one
+stage when POSTed to, and **no service calls the next one**. Nothing in
+`services/` changed. What changed is that there is now an optional scheduler
+container that makes those same three calls for you, in order, on a schedule:
+
+- **With the `airflow-*` services up** — the `sep_pipeline_orchestration` DAG
+  (`dags/sep_pipeline_dag.py`) POSTs to all three endpoints at 02:00 UTC daily,
+  gated so a failed stage stops the ones after it. See
+  [AIRFLOW_SETUP.md](AIRFLOW_SETUP.md).
+- **Without them** — behaviour is exactly as it always was: you run three
+  `curl` commands in order.
+
+So `docs/architecture.md`'s `ING --> VAL --> ENR --> IDX` arrow is now half
+real: an orchestrator does drive that sequence, but it drives it from the
+outside by calling public endpoints, exactly as a human does. There is still no
+service-to-service handoff, and every stage remains independently runnable
+(FR-26).
 
 ```
 you: POST :8001/ingest   ──▶  writes raw_data/*.json     (services/ingestion/main.py)
@@ -81,7 +97,7 @@ you: POST :8003/index    ──▶  reads processed_data, writes into Manticore
 
 Each of those three stages *does* now call the AI agent layer at :8004 on its own
 (since 2026-08-24 — see §3.4), but that's within a stage, not between stages. The
-stage-to-stage chaining is still yours to do by hand.
+stage-to-stage chaining is Airflow's, or yours — never the services' own.
 
 If you skip a step, the next one fails loudly and says why:
 `validation` returns 400 `raw zone is empty - run ingestion first`;

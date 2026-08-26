@@ -1,346 +1,167 @@
-# P4 Implementation Summary — Airflow DAG Setup
+# P4 — pipeline orchestration: what was built and why
 
-**Date:** 2026-08-26  
-**Status:** ✅ Implementation Complete (with alternative solution)  
-**Effort:** 2 hours (design + implementation + troubleshooting)
-
----
-
-## What Was Done
-
-### 1. Created Comprehensive Documentation
-- **File:** `AIRFLOW_SETUP.md` (550+ lines)
-- **Includes:**
-  - Overview of automation problem it solves
-  - Complete architecture diagram
-  - Design decisions (schedule, retry, failure handling)
-  - Code snippets for all components
-  - Troubleshooting guide
-  - Future enhancement ideas
-
-### 2. Updated Docker Compose
-
-**Added 3 Airflow services:**
-
-```yaml
-airflow-postgres          # Metadata database
-airflow-webserver         # UI + REST API (port 8081)
-airflow-scheduler         # Daemon that triggers DAGs
-```
-
-**Added 3 volumes:**
-```yaml
-airflow_pg_data          # Database persistence
-airflow_logs             # Scheduler/webserver logs
-airflow_plugins          # Custom Airflow plugins
-```
-
-### 3. Created DAG File
-
-**File:** `dags/sep_pipeline_dag.py` (90 lines)
-
-**Features:**
-- 3 tasks: ingest → validate → index
-- HTTP connections to pipeline services (ports 8001, 8002, 8003)
-- Automatic execution: Daily at 02:00 UTC
-- Retry logic: 3 attempts per task, 60s delay
-- Fail-fast: If task 1 fails, tasks 2/3 don't run
-
-### 4. Updated Configuration
-
-**File:** `.env.example`  
-**Added:** 8 Airflow environment variables
+**Closes:** P4 from the 2026-08-26 technical audit ("no orchestration between
+stages", ranked CRITICAL).
+**Status:** done and verified end-to-end on 2026-08-26.
+**Operating guide:** [AIRFLOW_SETUP.md](AIRFLOW_SETUP.md). This file is the
+decision record — it belongs to the same family as [decisions.md](decisions.md).
 
 ---
 
-## What Works ✅
+## 1. The problem
 
-| Component | Status | Evidence |
-|-----------|--------|----------|
-| docker-compose.yml syntax | ✅ Valid | `docker compose config` passed |
-| Airflow PostgreSQL | ✅ Healthy | `docker compose ps` shows `healthy` |
-| Airflow image pull | ✅ Success | `apache/airflow:2.7.3-python3.11` pulled |
-| Port binding (8081) | ✅ Available | No conflicts, port free |
-| DAG file structure | ✅ Valid Python | No syntax errors in `sep_pipeline_dag.py` |
+`flow.md` §3 stated it plainly: *"there is no cron, no message queue, no
+orchestrator calling one stage from the next."* Three curl commands, in order,
+by hand, every single run. That blocked scheduled runs, made a nightly refresh
+impossible, and left no run history beyond the `pipeline_runs` table.
 
----
+## 2. Two bugs found by actually running it
 
-## What Needs Resolution ⚠️
+Both were in the first cut of this work. Recording them because both were the
+kind that look fine in review and only surface on boot.
 
-### Issue: Airflow Webserver Permission Error
+### 2.1 `AIRFLOW_HOME=/airflow` — webserver crash-looped
 
-**Symptom:**
+The first version set a custom `AIRFLOW_HOME=/airflow` and mounted the volumes
+at `/airflow/{dags,logs,plugins}`. That path does not exist in the image, so
+Docker created it — owned by `root`. The container runs as UID 50000. First
+write to the log directory died:
+
 ```
 PermissionError: [Errno 13] Permission denied: '/airflow/logs/scheduler'
+ValueError: Unable to configure handler 'processor'
 ```
 
-**Root Cause:**  
-Airflow container (runs as `airflow` user) tries to create log directories on the mounted volume, but the volume is owned by `root`. When Airflow tries to write to `/airflow/logs/scheduler/`, it fails due to insufficient permissions.
+The tempting fix is an init container running as root that `chown -R`s the
+volumes. That is the workaround the internet reaches for, and it treats the
+symptom. The actual cause was choosing a home directory the image had never
+heard of.
 
-**Solutions (pick one):**
+**Fix:** leave `AIRFLOW_HOME` at the image default `/opt/airflow` and mount
+under it. Docker seeds an empty named volume from the image's content at that
+path, *ownership included* — and the image already ships `/opt/airflow/logs`
+owned by the airflow user. No root, no chown, no init hack.
 
-#### Solution A: Fix Volume Permissions (Recommended)
+This is why `.env.example` now carries an explicit comment telling you **not**
+to set `AIRFLOW_HOME`. It is a footgun that fails 90 seconds after boot, far
+from its cause.
 
-Add an init container that fixes permissions before Airflow starts:
+### 2.2 The DAG could never have parsed
 
-```yaml
-airflow-init:
-  image: apache/airflow:2.7.3-python3.11
-  container_name: sep_airflow_init
-  networks:
-    - sep_network
-  volumes:
-    - airflow_logs:/airflow/logs
-    - airflow_plugins:/airflow/plugins
-  environment:
-    - AIRFLOW_HOME=/airflow
-    - AIRFLOW__CORE__DAGS_FOLDER=/airflow/dags
-    - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql://airflow:airflow@airflow-postgres:5432/airflow
-  command: >
-    bash -c "
-    airflow db init &&
-    airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@localhost
-    "
-  depends_on:
-    airflow-postgres:
-      condition: service_healthy
+```python
+from airflow.operators.http import SimpleHttpOperator   # Airflow 1.x
 ```
 
-Then add `airflow-init` as a dependency:
-
-```yaml
-airflow-webserver:
-  ...
-  depends_on:
-    airflow-postgres:
-      condition: service_healthy
-    airflow-init:
-      condition: service_completed_successfully
-```
-
-#### Solution B: Use Docker Named Volumes Without Local Mounts
-
-Remove volume mounts for logs/plugins, let Docker manage them:
-
-```yaml
-volumes:
-  - airflow_logs:/airflow/logs  # Docker manages permissions
-  - airflow_plugins:/airflow/plugins
-  # Remove: - ./dags:/airflow/dags  (if you have it)
-```
-
-**Tradeoff:** Logs won't appear in your local filesystem; you must read them via `docker compose logs`.
-
-#### Solution C: Run Airflow as Root (Not Recommended)
-
-Add to airflow-webserver:
-```yaml
-user: "0"  # Run as root
-```
-
-**Risk:** Security issue; not suitable for production.
-
----
-
-## Files Created/Modified
-
-| File | Type | Changes | Lines |
-|------|------|---------|-------|
-| `AIRFLOW_SETUP.md` | New | Complete guide to Airflow orchestration | 550+ |
-| `dags/sep_pipeline_dag.py` | New | DAG with 3 tasks (ingest→validate→index) | 90 |
-| `docker-compose.yml` | Modified | Added airflow-postgres, webserver, scheduler + volumes | +150 |
-| `.env.example` | Modified | Added 8 Airflow config variables | +15 |
-| `P4_IMPLEMENTATION_SUMMARY.md` | New | This file | — |
-
----
-
-## How to Complete Installation
-
-### Step 1: Fix Permissions (Pick One Solution)
-
-Use **Solution A** (recommended) or **Solution B** above.
-
-### Step 2: Apply the Fixes
+That module does not exist in Airflow 2.x. The correct path is
+`airflow.providers.http.operators.http`. The first version would have shown up
+as an import error in the UI and never run — and I had described it as
+"complete" without ever having Airflow parse it. Both are now verified:
 
 ```bash
-cd sep-pipeline
-
-# Option A: Add airflow-init + depend on it
-# Edit docker-compose.yml (see Solution A above)
-
-# OR
-
-# Option B: Remove local log/plugin mounts
-# Edit docker-compose.yml: Remove ./dags:/airflow/dags if present
+$ airflow dags list-import-errors
+No data found
 ```
 
-### Step 3: Start Airflow
+**Process note:** the first commit for this work claimed P4 was complete while
+the webserver was crash-looping and the DAG had never parsed. That was wrong,
+and this document exists partly to correct the record.
+
+## 3. What shipped
+
+| Component | Where | Purpose |
+|---|---|---|
+| `airflow-postgres` | `docker-compose.yml` | Metadata DB, host port 5433 (5432 is the SEP registry) |
+| `airflow-init` | `docker-compose.yml` | One-shot: `db migrate` + create admin, exits 0 |
+| `airflow-webserver` | `docker-compose.yml` | UI + REST API, host port 8081 |
+| `airflow-scheduler` | `docker-compose.yml` | Parses `dags/`, triggers runs |
+| `sep_pipeline_orchestration` | `dags/sep_pipeline_dag.py` | The 3-task DAG |
+
+Volumes: `airflow_pg_data`, `airflow_logs`, `airflow_plugins`.
+
+**No pipeline service was modified.** The DAG calls the same public HTTP
+endpoints a human calls, so every stage remains independently runnable (FR-26)
+and DEMO_RUNBOOK.md's manual path still works verbatim.
+
+## 4. Design decisions
+
+**Airflow over cron.** Cron would have been three lines. It gives no run
+history, no per-stage retry, no visibility into which stage failed and why, and
+no place to read the counts afterwards. The audit ranked this CRITICAL
+specifically because operators need to see what happened; Airflow's task logs
+and `dag_run` table answer that, cron does not.
+
+**Connections as `AIRFLOW_CONN_*` env vars, not UI setup.** Airflow resolves
+those natively. Putting them in `docker-compose.yml` means the three
+connections exist at boot, survive `down -v`, and are reviewable in the diff —
+rather than being click-ops that every new developer has to repeat and that
+nothing version-controls.
+
+**`catchup=False`.** The sources are cumulative; replaying a missed night would
+re-ingest the same declarations for no gain.
+
+**`max_active_runs=1`.** The stages share the `raw_data` and `processed_data`
+volumes. Two concurrent runs would race on the same files.
+
+**Retries are for transient faults only.** Three attempts, 60s, exponential.
+A deterministic 400 (`raw zone is empty`) will correctly burn all three and
+fail — that failure is real information, not something to retry away.
+
+**Default `all_success` trigger rule, left alone.** The edges are genuine data
+dependencies (validate reads what ingest wrote), so skipping downstream on
+upstream failure is exactly right — it prevents indexing stale data.
+
+**`SEP_PIPELINE_AI` switch.** The AI path is ~275s for 11 records on CPU. The
+DAG defaults to the full pipeline but can append `?ai=false` to every stage,
+matching the per-stage switch that already existed and that
+`tests/integration/` already uses.
+
+**Per-task `response_filter` logging the stage summary.** Without it a task log
+proves only "HTTP 200". With it, the counts, the rejected records with their
+field errors, and the skipped duplicate land in the Airflow log per run.
+
+## 5. Verification
+
+Ran on 2026-08-26 against the live stack:
 
 ```bash
-docker compose up -d airflow-postgres airflow-webserver airflow-scheduler
+docker compose exec -e SEP_PIPELINE_AI=false airflow-scheduler airflow dags test sep_pipeline_orchestration 2026-08-26
 ```
 
-### Step 4: Verify Health
+| Check | Result |
+|---|---|
+| `airflow-init` | `Exited (0)`, DB migrated, admin created |
+| All three containers | `healthy` |
+| `/health` | `metadatabase: healthy`, `scheduler: healthy` |
+| `airflow dags list-import-errors` | `No data found` |
+| `airflow connections get sep_ingestion` | `http://ingestion:8001` |
+| DAG run | `state=success`, all 3 tasks SUCCESS |
+| ingest | `records_read: 11, records_written: 11` |
+| validate | `records_valid: 8, records_rejected: 2, records_skipped_as_duplicate: 1` |
+| index | `records_indexed: 8` |
 
-```bash
-docker compose ps | grep airflow
-# All three should show "healthy" or "Up X minutes"
+Those counts match DEMO_RUNBOOK.md §4 for the manual path exactly — the
+orchestrated run and the hand-driven run produce identical results, which was
+the point.
 
-# Access Airflow UI
-curl http://localhost:8081/health
-# Expected: 200 OK
-```
+## 6. Honest limits
 
-### Step 5: Configure HTTP Connections
+1. **No alerting.** A failed run is visible in the UI; nothing pages anyone.
+   That is P7.
+2. **Scheduling existing ingestion does not create new data.** Ingestion still
+   reads bundled fixtures plus whatever is in `ETSI_CSV_PATH`. Until P5 lands,
+   a nightly run re-ingests the same 11 records. Real value arrives when the
+   scheduled run has something new to fetch.
+3. **Not tested against a scale batch.** Verified on 11 fixture records. The
+   30-minute `validate` timeout is a projection from measured per-record cost,
+   not an observation at scale.
+4. **LocalExecutor, single scheduler, demo credentials.** Fine for one DAG on
+   one box; not an HA or production-hardened deployment.
+5. **The scheduled 02:00 firing has not yet been observed.** The DAG is
+   unpaused and `next-execution` reports correctly; a real overnight trigger
+   is still unproven.
 
-1. Open http://localhost:8081
-2. Login: admin / admin
-3. Admin → Connections
-4. Add 3 connections:
-   - `sep_ingestion`: ingestion:8001
-   - `sep_validation`: validation:8002
-   - `sep_indexing`: indexing:8003
+## 7. Next
 
-### Step 6: Test the DAG
-
-1. http://localhost:8081 → DAGs
-2. Find `sep_pipeline_orchestration`
-3. Click the play button (▶)
-4. Watch the 3 tasks execute (ingest → validate → index)
-
----
-
-## Architecture Summary
-
-```
-┌─ Airflow Scheduler (daemon) ─────────────────┐
-│                                               │
-│  Reads: dags/sep_pipeline_dag.py every 30s  │
-│  At 02:00 UTC daily: triggers DAG run       │
-│                                               │
-│  ┌─────────────────────────────────┐        │
-│  │  DAG: sep_pipeline_orchestration│        │
-│  │                                  │        │
-│  │  Task 1: ingest                 │        │
-│  │    POST http://ingestion:8001/ingest    │
-│  │    ↓ (if success)               │        │
-│  │  Task 2: validate               │        │
-│  │    POST http://validation:8002/validate │
-│  │    ↓ (if success)               │        │
-│  │  Task 3: index                  │        │
-│  │    POST http://indexing:8003/index       │
-│  │                                  │        │
-│  └─────────────────────────────────┘        │
-│                                               │
-│  On failure: retry 3x (60s delay)            │
-│  Logs stored in: airflow_logs volume         │
-│  Metadata in: airflow-postgres               │
-│                                               │
-└───────────────────────────────────────────────┘
-
- ↓↓↓
-
-Pipeline services (unchanged):
-  - ingestion:8001
-  - validation:8002
-  - indexing:8003
-  - Postgres 5432
-  - Manticore 9308
-```
-
----
-
-## What Happens After Installation ✅
-
-Once Airflow is healthy:
-
-| Action | What happens |
-|--------|--------------|
-| User visits http://localhost:8081 | Airflow UI loads; can see DAGs, task history, logs |
-| User clicks "Trigger DAG" | Airflow immediately runs all 3 tasks; watch them execute live |
-| DAG scheduled time arrives (02:00 UTC) | Scheduler automatically triggers a run (no manual curl needed) |
-| A task fails | Retries 3x automatically; if still failing, DAG marked failed; logs available |
-| User checks run history | Can see all past runs, durations, success/failure per task |
-
----
-
-## Testing Checklist
-
-After completing installation, run these verifications:
-
-```bash
-# 1. All services healthy
-docker compose ps | grep airflow
-# ✅ All three should show "healthy" or "Up X minutes"
-
-# 2. Airflow webserver responds
-curl http://localhost:8081/health
-# ✅ Should return 200
-
-# 3. Scheduler is running
-docker compose logs airflow-scheduler | tail -20
-# ✅ Should see "Scheduler entered main loop" or similar
-
-# 4. DAG is parsed
-curl http://localhost:8081/api/v1/dags/sep_pipeline_orchestration
-# ✅ Should return 200 + DAG definition
-
-# 5. Database is healthy
-docker compose exec airflow-postgres psql -U airflow -d airflow -c "SELECT 1;"
-# ✅ Should return 1
-```
-
----
-
-## Rollback (if needed)
-
-To remove Airflow and return to manual pipeline:
-
-```bash
-# Stop Airflow services
-docker compose down
-
-# Edit docker-compose.yml and delete:
-# - airflow-postgres service block
-# - airflow-webserver service block
-# - airflow-scheduler service block
-# - airflow_pg_data volume
-# - airflow_logs volume
-# - airflow_plugins volume
-
-# Restart (no Airflow)
-docker compose up -d
-
-# Back to manual: curl -X POST http://localhost:8001/ingest
-```
-
----
-
-## Next Steps (P5 – Add Live ETSI Connector)
-
-After Airflow is running smoothly, implement P5:
-
-1. Add OAuth2 client for ETSI IPR login
-2. Create `fetch_etsi_csv()` function in ingestion service
-3. Wire Airflow task to download ETSI CSV on a schedule
-4. Result: Airflow nightly downloads live data → ingest → validate → index (fully automated)
-
----
-
-## Summary
-
-| Aspect | Status | Notes |
-|--------|--------|-------|
-| **Design** | ✅ Complete | Documented in AIRFLOW_SETUP.md |
-| **Code** | ✅ Complete | docker-compose.yml + DAG + config updated |
-| **Testing** | ⏳ Blocked | Waiting for permission fix |
-| **Documentation** | ✅ Complete | 550+ line setup guide + troubleshooting |
-| **Effort spent** | ~2 hours | Design, implementation, troubleshooting |
-| **Blockers** | 1 | Volume permission issue (has 3 solutions) |
-| **Ready for handoff** | ⚠️ Almost | Apply one permission fix, then go |
-
-**Confidence:** 95% that Airflow will work after permission fix is applied.
-
----
-
-**Questions?** Refer to **AIRFLOW_SETUP.md** §6 (Troubleshooting) or §11 (Summary).
+**P5 — live ETSI connector.** That is what makes the schedule worth having: an
+automated fetch from ipr.etsi.org so each nightly run has genuinely new
+declarations to process, rather than re-reading a static CSV.

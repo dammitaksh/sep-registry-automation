@@ -34,7 +34,7 @@ docker compose up --build -d
 ```
 
 First run takes ~25 minutes (Ollama pulls ~2.2GB of models); after that, under a
-minute. Then drive the pipeline by hand, in order — there is no orchestrator:
+minute. Then drive the pipeline by hand, in order:
 
 ```bash
 curl -s -X POST http://localhost:8001/ingest   | python -m json.tool
@@ -46,6 +46,12 @@ curl -s -H "X-API-Key: $API_KEY" "http://localhost:8000/records?technology=5G" |
 `POST /validate` calls the AI agents and can take minutes on CPU. Add `?ai=false`
 for a fast, purely deterministic run.
 
+Or let Airflow do it. Since 2026-08-26 the stack ships an optional scheduler
+that makes those same three calls at 02:00 UTC daily, with retries and a run
+history — UI at http://localhost:8081 (`admin`/`admin`). The services are
+unchanged and every stage stays runnable by hand; see
+[AIRFLOW_SETUP.md](AIRFLOW_SETUP.md).
+
 **[DEMO_RUNBOOK.md](DEMO_RUNBOOK.md) is the real "how do I run this" document** —
 exact commands, expected output, and a troubleshooting table.
 
@@ -54,6 +60,7 @@ exact commands, expected output, and a troubleshooting table.
 | If you want to know... | Read |
 |---|---|
 | How do I run it, and what should I see? | [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md) |
+| How do I run it on a schedule instead of by hand? | [AIRFLOW_SETUP.md](AIRFLOW_SETUP.md) |
 | What calls what, in what order, with line numbers? | [flow.md](flow.md) |
 | *Why* is it built this way? | [decisions.md](decisions.md) |
 | How is the AI layer wired into the pipeline, and what is it not allowed to do? | [docs/ai_agent_integration.md](docs/ai_agent_integration.md) |
