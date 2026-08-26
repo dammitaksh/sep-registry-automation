@@ -4,7 +4,9 @@ __pycache__/
 *.pyc
 *.pyo
 
-# Node
+# Node — kept after the 2026-08-24 Python port so a stray `npm install` in a
+# checkout that still has the old branch can't get committed. Nothing in this
+# repo produces these any more.
 node_modules/
 dist/
 *.tsbuildinfo
@@ -12,6 +14,7 @@ dist/
 # Env files
 .env
 .env.*
+!.env.example
 
 # OS junk
 .DS_Store

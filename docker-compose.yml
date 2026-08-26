@@ -3,11 +3,19 @@
 #
 # Boot order is enforced by healthchecks, not by sleep timers:
 #   postgres + manticore (healthy) -> ingestion -> validation -> indexing
+#   postgres + manticore (healthy) -> api (independent read-only query layer)
 #   ollama (healthy) -> ollama-init (models pulled) -> ai-agents
 #
-# Every pipeline service is a long-running FastAPI app exposing /health, so
-# `condition: service_healthy` is actually satisfiable and the trigger
-# endpoints can be driven from the host during a demo.
+# Every service here is a long-running FastAPI app exposing /health -- the AI
+# agent layer included, since it was ported from TypeScript/Hono to Python/
+# LangChain -- so `condition: service_healthy` is actually satisfiable and the
+# trigger endpoints can be driven from the host during a demo.
+#
+# The four pipeline services call ai-agents at runtime but do NOT depend_on it:
+# the agent layer waits on ~2.2GB of model pulls, and the pipeline must be
+# usable long before that finishes. Each service probes /health once per run
+# and skips its AI pass if the layer is absent, so a stack brought up without
+# ollama/ai-agents behaves exactly as it did before the AI layer existed.
 # ==============================================================================
 
 services:
@@ -25,12 +33,32 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql://sep_user:sep_pass@postgres:5432/sep_registry
+      # NFR-06: no default fallback here on purpose -- `docker compose up`
+      # fails loudly if .env is missing rather than silently running on a
+      # known credential. See .env.example.
+      - DATABASE_URL=postgresql://${POSTGRES_USER:?POSTGRES_USER not set -- see .env.example}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD not set -- see .env.example}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB not set -- see .env.example}
       - FIXTURES_PATH=/app/fixtures
+      # FR-01: real ETSI ISLD-export.csv files. Optional -- bundled sample
+      # ships in the image; drop a real export here to use real data instead.
+      - ETSI_CSV_PATH=/app/fixtures/etsi_csv
       - RAW_DATA_PATH=/app/data/raw
       - AUDIT_LOG_PATH=/app/data/logs/ingestion_audit.log
       - PIPELINE_VERSION=0.1.0
       - PORT=8001
+      # FR-03: optional S3 archival copy of raw records. Empty bucket = feature
+      # off, ingestion behaves exactly as before. Populate a local .env file
+      # (gitignored, auto-loaded by Compose) to turn it on — see .env.example.
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION:-us-east-1}
+      - RAW_DATA_S3_BUCKET=${RAW_DATA_S3_BUCKET:-}
+      - RAW_DATA_S3_PREFIX=${RAW_DATA_S3_PREFIX:-raw/}
+      # AI agent layer (docs/ai_agent_integration.md). Deliberately NOT a
+      # depends_on: the agent layer waits on ~2.2GB of model pulls, and the
+      # pipeline must never wait on that to start. Each service probes
+      # ai-agents/health once per run and skips the AI pass if it is absent.
+      - AI_AGENTS_URL=${AI_AGENTS_URL:-http://ai-agents:8004}
+      - AI_AGENTS_ENABLED=${AI_AGENTS_ENABLED:-true}
     ports:
       - "8001:8001"
     volumes:
@@ -49,13 +77,26 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql://sep_user:sep_pass@postgres:5432/sep_registry
+      # NFR-06: no default fallback here on purpose -- `docker compose up`
+      # fails loudly if .env is missing rather than silently running on a
+      # known credential. See .env.example.
+      - DATABASE_URL=postgresql://${POSTGRES_USER:?POSTGRES_USER not set -- see .env.example}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD not set -- see .env.example}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB not set -- see .env.example}
       - SCHEMA_PATH=/app/docs/data_schema.md
       - RAW_DATA_PATH=/app/data/raw
       - PROCESSED_DATA_PATH=/app/data/processed
       - AUDIT_LOG_PATH=/app/data/logs/validation_audit.log
       - PIPELINE_VERSION=0.1.0
       - PORT=8002
+      # AI agent layer (docs/ai_agent_integration.md). Deliberately NOT a
+      # depends_on: the agent layer waits on ~2.2GB of model pulls, and the
+      # pipeline must never wait on that to start. Each service probes
+      # ai-agents/health once per run and skips the AI pass if it is absent.
+      - AI_AGENTS_URL=${AI_AGENTS_URL:-http://ai-agents:8004}
+      - AI_AGENTS_ENABLED=${AI_AGENTS_ENABLED:-true}
+      # Bounds on the enrichment pass -- CPU inference is 30-150s per
+      # generation call, so both are capped. See services/validation/main.py.
+      - AI_ENRICHMENT_MAX_RECORDS=${AI_ENRICHMENT_MAX_RECORDS:-25}
+      - AI_DEDUP_MAX_CANDIDATES=${AI_DEDUP_MAX_CANDIDATES:-10}
     ports:
       - "8002:8002"
     volumes:
@@ -78,19 +119,29 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql://sep_user:sep_pass@postgres:5432/sep_registry
+      # NFR-06: no default fallback here on purpose -- `docker compose up`
+      # fails loudly if .env is missing rather than silently running on a
+      # known credential. See .env.example.
+      - DATABASE_URL=postgresql://${POSTGRES_USER:?POSTGRES_USER not set -- see .env.example}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD not set -- see .env.example}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB not set -- see .env.example}
       - MANTICORE_URL=http://manticoresearch:9308
       - PROCESSED_DATA_PATH=/app/data/processed
       - AUDIT_LOG_PATH=/app/data/logs/indexing_audit.log
       - INDEX_NAME=sep_records
       - PIPELINE_VERSION=0.1.0
       - PORT=8003
+      # AI agent layer (docs/ai_agent_integration.md). Deliberately NOT a
+      # depends_on: the agent layer waits on ~2.2GB of model pulls, and the
+      # pipeline must never wait on that to start. Each service probes
+      # ai-agents/health once per run and skips the AI pass if it is absent.
+      - AI_AGENTS_URL=${AI_AGENTS_URL:-http://ai-agents:8004}
+      - AI_AGENTS_ENABLED=${AI_AGENTS_ENABLED:-true}
     ports:
       - "8003:8003"
     volumes:
       - processed_data:/app/data/processed
       - pipeline_logs:/app/data/logs
 
+  # FastAPI + LangChain agent layer (9 agents over local Ollama models).
   ai-agents:
     build: ./services/ai-agents
     container_name: sep_ai_agents
@@ -101,16 +152,56 @@ services:
       ollama-init:
         condition: service_completed_successfully
     environment:
+      # The /api suffix is historical (the TypeScript provider appended paths
+      # to it verbatim). agents/shared/llm.py strips it for the Python ollama
+      # client, so existing .env files stay valid unchanged.
       - OLLAMA_HOST=http://ollama:11434/api
       - OLLAMA_GENERATION_MODEL=qwen2.5:3b
       - OLLAMA_EMBEDDING_MODEL=nomic-embed-text
-      # CPU inference is slow; the default 8s budget causes silent fallbacks.
-      - FALLBACK_TIMEOUT_MS=90000
+      # CPU inference runs at ~7 tok/s, so the default 8s budget causes silent
+      # fallbacks. Measured worst case (smart-ranking, cold) exceeds 90s, so
+      # 150s gives roughly 2x headroom over the slowest observed agent.
+      - FALLBACK_TIMEOUT_MS=150000
       - AUDIT_LOG_PATH=/app/data/logs/ai_agents_audit.log
     ports:
       - "8004:8004"
     volumes:
       - ai_agents_logs:/app/data/logs
+
+  # ============================================================
+  # Serving Layer
+  # ============================================================
+
+  api:
+    build: ./services/api
+    container_name: sep_api
+    restart: unless-stopped
+    networks:
+      - sep_network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      manticoresearch:
+        condition: service_healthy
+    environment:
+      # NFR-06: no default fallback here on purpose -- `docker compose up`
+      # fails loudly if .env is missing rather than silently running on a
+      # known credential. See .env.example.
+      - DATABASE_URL=postgresql://${POSTGRES_USER:?POSTGRES_USER not set -- see .env.example}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD not set -- see .env.example}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB not set -- see .env.example}
+      - MANTICORE_URL=http://manticoresearch:9308
+      - INDEX_NAME=sep_records
+      - PIPELINE_VERSION=0.1.0
+      - PORT=8000
+      # NFR-07: required, no default -- same policy as the Postgres vars above.
+      - API_KEY=${API_KEY:?API_KEY not set -- see .env.example}
+      # AI agent layer (docs/ai_agent_integration.md). Deliberately NOT a
+      # depends_on: the agent layer waits on ~2.2GB of model pulls, and the
+      # pipeline must never wait on that to start. Each service probes
+      # ai-agents/health once per run and skips the AI pass if it is absent.
+      - AI_AGENTS_URL=${AI_AGENTS_URL:-http://ai-agents:8004}
+      - AI_AGENTS_ENABLED=${AI_AGENTS_ENABLED:-true}
+    ports:
+      - "8000:8000"
 
   # ============================================================
   # AI Runtime
@@ -179,16 +270,17 @@ services:
     networks:
       - sep_network
     environment:
-      POSTGRES_USER: sep_user
-      POSTGRES_PASSWORD: sep_pass
-      POSTGRES_DB: sep_registry
+      # NFR-06: required, no default -- see the DATABASE_URL comment above.
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER not set -- see .env.example}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD not set -- see .env.example}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB not set -- see .env.example}
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sep_user -d sep_registry"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?POSTGRES_USER not set} -d ${POSTGRES_DB:?POSTGRES_DB not set}"]
       interval: 10s
       timeout: 5s
       retries: 5

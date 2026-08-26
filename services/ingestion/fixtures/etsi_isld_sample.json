@@ -100,6 +100,28 @@
     "source_file": "etsi_isld_sample.json"
   },
   {
+    "declaration_id": "DEC-2026-0006",
+    "patent_number": "EP3991201B1",
+    "patent_family_id": "INPADOC-74829301",
+    "declarant_company": "Nokia Technologies Oy",
+    "declarant_company_id": "IPR-COMP-0042",
+    "standard_project": "3GPP",
+    "specification_number": "TS 38.331",
+    "release_version": "Release 17",
+    "licensing_terms": "FRAND",
+    "declaration_date": "2024-05-02",
+    "status": "active",
+    "normalization_status": "normalized",
+    "patent_legal_status": "granted",
+    "patent_title": "Radio Resource Control Connection Re-establishment for 5G NR Handover",
+    "patent_abstract": "Duplicate re-submission of DEC-2026-0001 under a new declaration id. Same composite key (patent_number + specification_number), so FR-08 must skip it rather than let the UNIQUE constraint abort the batch.",
+    "inventors": ["Mikko Virtanen", "Anna Koskinen"],
+    "cpc_codes": ["H04W36/00", "H04W76/19"],
+    "family_members": ["EP3991201B1", "US11470532B2", "CN114554546A"],
+    "source_url": "https://ipr.etsi.org/declaration/DEC-2026-0006",
+    "source_file": "etsi_isld_sample.json"
+  },
+  {
     "declaration_id": "DEC-2026-0005",
     "patent_number": "",
     "declarant_company": "Unknown Holdings Ltd",

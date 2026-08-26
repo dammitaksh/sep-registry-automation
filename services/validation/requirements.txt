@@ -2,3 +2,12 @@ fastapi==0.135.3
 uvicorn==0.44.0
 pydantic==2.13.1
 psycopg[binary]>=3.2,<4
+# ai_agents.py: best-effort HTTP calls into the agent layer.
+requests==2.33.1
+
+# Testing
+pytest>=8.3,<9
+pytest-mock>=3.14,<4
+# Starlette 1.0 imports httpx2 first and only falls back to httpx with a
+# StarletteDeprecationWarning, so TestClient wants httpx2 here.
+httpx2>=2.0,<3

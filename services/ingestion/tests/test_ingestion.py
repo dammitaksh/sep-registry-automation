@@ -33,6 +33,7 @@ def _build_client(
     raw_data_path: Path,
     audit_log_path: Path,
     database_url: str = "",
+    etsi_csv_path: Path | None = None,
 ) -> tuple[TestClient, types.ModuleType]:
     """Import (or re-import) main with the given env overrides.
 
@@ -40,8 +41,15 @@ def _build_client(
     directly (e.g. m.audit(), m.load_source_records()) with the same env
     that the app was initialised with.
     """
+    # Default to a deterministic, guaranteed-nonexistent path rather than
+    # leaving ETSI_CSV_PATH unset -- unset would fall through to whatever's
+    # ambient on the host, which is fine in CI but not reproducible locally.
+    if etsi_csv_path is None:
+        etsi_csv_path = fixtures_path.parent / "etsi_csv_not_configured"
+
     env = {
         "FIXTURES_PATH": str(fixtures_path),
+        "ETSI_CSV_PATH": str(etsi_csv_path),
         "RAW_DATA_PATH": str(raw_data_path),
         "AUDIT_LOG_PATH": str(audit_log_path),
         "DATABASE_URL": database_url,
@@ -182,6 +190,143 @@ class TestLoadSourceRecords:
 
 
 # ---------------------------------------------------------------------------
+# 3b. parse_etsi_csv() / ETSI_CSV_PATH — FR-01: real ETSI ISLD-export.csv
+# ---------------------------------------------------------------------------
+
+ETSI_CSV_HEADER = (
+    "IPRD_ID,IPRD_REFERENCE,COMP_LEGAL_NAME,IPR_COMP_ID,IPRD_SIGNATURE_DATE,"
+    "Reflected Date,LICD_REC_CONDI_FLAG,ETPR_ACRONYM,Standard,Patent Number\n"
+)
+
+
+def _write_csv(path: Path, rows: str) -> Path:
+    path.write_text(ETSI_CSV_HEADER + rows, encoding="utf-8")
+    return path
+
+
+class TestParseEtsiCsv:
+    def test_maps_core_fields_with_etsi_prefix(self, tmp_path: Path) -> None:
+        """declaration_id is prefixed ETSI-<IPRD_ID> to avoid colliding with JSON fixture IDs."""
+        _client, m = _build_client(tmp_path / "fx", tmp_path / "raw", tmp_path / "log.log")
+        csv_path = _write_csv(
+            tmp_path / "ISLD-export.csv",
+            "90001,D90001,Huawei Technologies Co. Ltd.,HUA-014,2024-06-11,2024-06-14T09:12:00,Y,3GPP,TS 38.212,EP3789012B1\n",
+        )
+        records = m.parse_etsi_csv(csv_path)
+        assert len(records) == 1
+        rec = records[0]
+        assert rec["declaration_id"] == "ETSI-90001"
+        assert rec["patent_number"] == "EP3789012B1"
+        assert rec["declarant_company"] == "Huawei Technologies Co. Ltd."
+        assert rec["declarant_company_id"] == "HUA-014"
+        assert rec["standard_project"] == "3GPP"
+        assert rec["specification_number"] == "TS 38.212"
+        assert rec["source_file"] == "ISLD-export.csv"
+        assert rec["source_url"] == "https://ipr.etsi.org/declaration/90001"
+
+    def test_licensing_flag_y_maps_to_frand(self, tmp_path: Path) -> None:
+        _client, m = _build_client(tmp_path / "fx", tmp_path / "raw", tmp_path / "log.log")
+        csv_path = _write_csv(
+            tmp_path / "ISLD-export.csv",
+            "90002,D90002,Acme Corp,ACM-001,2024-01-01,2024-01-02T00:00:00,Y,3GPP,TS 38.211,EP1111111A1\n",
+        )
+        assert m.parse_etsi_csv(csv_path)[0]["licensing_terms"] == "FRAND"
+
+    def test_licensing_flag_n_maps_to_unknown(self, tmp_path: Path) -> None:
+        _client, m = _build_client(tmp_path / "fx", tmp_path / "raw", tmp_path / "log.log")
+        csv_path = _write_csv(
+            tmp_path / "ISLD-export.csv",
+            "90003,D90003,Acme Corp,ACM-001,2024-01-01,2024-01-02T00:00:00,N,3GPP,TS 38.211,EP2222222A1\n",
+        )
+        assert m.parse_etsi_csv(csv_path)[0]["licensing_terms"] == "Unknown"
+
+    def test_reflected_date_datetime_is_truncated_to_bare_date(self, tmp_path: Path) -> None:
+        _client, m = _build_client(tmp_path / "fx", tmp_path / "raw", tmp_path / "log.log")
+        csv_path = _write_csv(
+            tmp_path / "ISLD-export.csv",
+            "90004,D90004,Acme Corp,ACM-001,2024-01-01,2024-03-01T10:30:00,Y,3GPP,TS 38.211,EP3333333A1\n",
+        )
+        assert m.parse_etsi_csv(csv_path)[0]["publication_date"] == "2024-03-01"
+
+    def test_row_missing_iprd_id_is_skipped(self, tmp_path: Path) -> None:
+        """No IPRD_ID means no declaration_id, and this service's only rejection
+        rule (matching the JSON fixture path) is a missing declaration_id."""
+        _client, m = _build_client(tmp_path / "fx", tmp_path / "raw", tmp_path / "log.log")
+        csv_path = _write_csv(
+            tmp_path / "ISLD-export.csv",
+            ",D90005,Acme Corp,ACM-001,2024-01-01,2024-01-02T00:00:00,Y,3GPP,TS 38.211,EP4444444A1\n",
+        )
+        assert m.parse_etsi_csv(csv_path) == []
+
+    def test_row_missing_patent_number_is_still_emitted(self, tmp_path: Path) -> None:
+        """Field-level rejection (e.g. an empty patent number) is validation's
+        job, not ingestion's -- same rule as the malformed JSON fixture."""
+        _client, m = _build_client(tmp_path / "fx", tmp_path / "raw", tmp_path / "log.log")
+        csv_path = _write_csv(
+            tmp_path / "ISLD-export.csv",
+            "90005,D90005,Unknown Declarant Ltd.,,2024-02-28,2024-03-01T00:00:00,N,3GPP,TS 38.401,\n",
+        )
+        records = m.parse_etsi_csv(csv_path)
+        assert len(records) == 1
+        assert records[0]["patent_number"] == ""
+        assert records[0]["declarant_company_id"] is None
+
+
+class TestLoadSourceRecordsWithEtsiCsv:
+    def test_missing_etsi_csv_path_contributes_nothing(
+        self, fixture_dir: Path, raw_dir: Path, log_file: Path
+    ) -> None:
+        """ETSI_CSV_PATH defaulting to a nonexistent directory doesn't affect
+        the existing JSON-fixture-only behavior."""
+        _client, m = _build_client(fixture_dir, raw_dir, log_file)
+        assert len(m.load_source_records()) == 3  # unchanged from the JSON-only suite
+
+    def test_csv_records_are_merged_with_json_fixtures(
+        self, fixture_dir: Path, raw_dir: Path, log_file: Path, tmp_path: Path
+    ) -> None:
+        csv_dir = tmp_path / "etsi_csv"
+        csv_dir.mkdir()
+        _write_csv(
+            csv_dir / "ISLD-export.csv",
+            "91001,D91001,Acme Corp,ACM-001,2024-01-01,2024-01-02T00:00:00,Y,3GPP,TS 38.211,EP5555555A1\n"
+            "91002,D91002,Acme Corp,ACM-001,2024-01-01,2024-01-02T00:00:00,N,3GPP,TS 36.211,EP6666666A1\n",
+        )
+        _client, m = _build_client(fixture_dir, raw_dir, log_file, etsi_csv_path=csv_dir)
+        records = m.load_source_records()
+        # 3 from the JSON fixture dir (2 valid + 1 missing-id) + 2 from the CSV
+        assert len(records) == 5
+        etsi_ids = {r.get("declaration_id", "") for r in records if r.get("declaration_id", "").startswith("ETSI-")}
+        assert etsi_ids == {"ETSI-91001", "ETSI-91002"}
+
+
+class TestIngestEndpointWithEtsiCsv:
+    def test_ingest_reports_source_breakdown(
+        self, fixture_dir: Path, raw_dir: Path, log_file: Path, tmp_path: Path
+    ) -> None:
+        csv_dir = tmp_path / "etsi_csv"
+        csv_dir.mkdir()
+        _write_csv(
+            csv_dir / "ISLD-export.csv",
+            "91003,D91003,Acme Corp,ACM-001,2024-01-01,2024-01-02T00:00:00,Y,3GPP,TS 38.211,EP7777777A1\n",
+        )
+        client, _m = _build_client(fixture_dir, raw_dir, log_file, etsi_csv_path=csv_dir)
+        body = client.post("/ingest").json()
+        # json_fixtures counts records *read*, not written: fixture_dir has 2
+        # valid + 1 missing-declaration_id (still read, rejected at write time).
+        assert body["sources"] == {"json_fixtures": 3, "etsi_csv": 1}
+        assert body["records_written"] == 3
+
+    def test_health_reports_etsi_csv_files_found(
+        self, fixture_dir: Path, raw_dir: Path, log_file: Path, tmp_path: Path
+    ) -> None:
+        csv_dir = tmp_path / "etsi_csv"
+        csv_dir.mkdir()
+        _write_csv(csv_dir / "ISLD-export.csv", "")
+        client, _m = _build_client(fixture_dir, raw_dir, log_file, etsi_csv_path=csv_dir)
+        assert client.get("/health").json()["etsi_csv_files_found"] == 1
+
+
+# ---------------------------------------------------------------------------
 # 4. GET /health
 # ---------------------------------------------------------------------------
 
@@ -281,7 +426,37 @@ class TestIngestEndpoint:
 
 
 # ---------------------------------------------------------------------------
-# 6. GET /records and GET /records/{id}
+# 6. S3 archival — FR-03: off by default, best-effort when configured
+# ---------------------------------------------------------------------------
+
+class TestS3Archival:
+    def test_ingest_without_s3_bucket_configured_skips_s3(
+        self, fixture_dir: Path, raw_dir: Path, log_file: Path
+    ) -> None:
+        """POST /ingest with RAW_DATA_S3_BUCKET unset: no upload attempted, local write unaffected. (FR-03)"""
+        with patch.dict(os.environ, {"RAW_DATA_S3_BUCKET": ""}):
+            client, _ = _build_client(fixture_dir, raw_dir, log_file)
+            response = client.post("/ingest")
+
+        body = response.json()
+        assert body["records_written"] == 2  # local write still happens
+        assert body["s3_bucket"] is None
+        assert body["records_archived_to_s3"] == 0
+
+    def test_health_reports_s3_not_configured_by_default(
+        self, fixture_dir: Path, raw_dir: Path, log_file: Path
+    ) -> None:
+        """GET /health reports s3_configured=False when RAW_DATA_S3_BUCKET is unset."""
+        with patch.dict(os.environ, {"RAW_DATA_S3_BUCKET": ""}):
+            client, _ = _build_client(fixture_dir, raw_dir, log_file)
+            body = client.get("/health").json()
+
+        assert body["s3_configured"] is False
+        assert body["s3_bucket"] is None
+
+
+# ---------------------------------------------------------------------------
+# 7. GET /records and GET /records/{id}
 # ---------------------------------------------------------------------------
 
 class TestRecordEndpoints:

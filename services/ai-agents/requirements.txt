@@ -1,0 +1,17 @@
+fastapi==0.135.3
+uvicorn==0.44.0
+pydantic==2.13.1
+httpx>=0.27,<1
+
+# LangChain agent layer. langchain-ollama brings the `ollama` client with it;
+# langchain-core supplies the prompt templates and Runnable composition every
+# agent is built from.
+langchain-core>=0.3.60,<1
+langchain-ollama>=0.3,<1
+
+# Testing
+pytest>=8.3,<9
+pytest-asyncio>=0.24,<1
+# Starlette 1.0 imports httpx2 first and only falls back to httpx with a
+# StarletteDeprecationWarning, so TestClient wants httpx2 here.
+httpx2>=2.0,<3

@@ -33,7 +33,175 @@ jobs:
         run: pytest tests/ -v --tb=short
 
   # -----------------------------------------------------------------------
-  # Job 2: Repo-level sanity check + Docker build
+  # Job 2: Validation unit tests (offline -- no Docker, Postgres, or Manticore)
+  # Covers: FR-05/06/07/09 (schema validation, reports), FR-08 (dedup, with
+  # explicit false-positive coverage), FR-10/11 (derivation), FR-12
+  # (over-declaration, with explicit false-positive coverage), and
+  # TestSourceFormatParity -- dedup/over-declaration proven identical across
+  # JSON-fixture-shaped and real-ETSI-CSV-shaped records, independently and
+  # combined, mirroring tests/integration/test_pipeline_e2e.py offline.
+  # test_ai_enrichment.py additionally pins the AI Layer 1 contract: the model
+  # fills gaps only, never overwrites a derived value, and never drops or
+  # re-flags a record on its own.
+  # -----------------------------------------------------------------------
+  validation-tests:
+    name: Validation Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install validation dependencies
+        run: pip install -r services/validation/requirements.txt
+
+      - name: Run validation unit tests
+        working-directory: services/validation
+        run: pytest tests/ -v --tb=short
+
+  # -----------------------------------------------------------------------
+  # Job 3: API unit tests (offline -- no Docker, Postgres, or Manticore)
+  # Covers: FR-16/17 (filter + sort query building), FR-21 (record lookups),
+  #         FR-22 (search, plus the AI-backed /search/semantic path),
+  #         FR-23 (pagination)
+  # -----------------------------------------------------------------------
+  api-tests:
+    name: API Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install api dependencies
+        run: pip install -r services/api/requirements.txt
+
+      - name: Run api unit tests
+        working-directory: services/api
+        run: pytest tests/ -v --tb=short
+
+  # -----------------------------------------------------------------------
+  # Job 4: Indexing unit tests (offline -- no Docker, Manticore, or Postgres)
+  # Covers: FR-18 (index validated records), FR-19 (stable document identity),
+  #         FR-20 (immediately searchable), NFR-13 (partial-failure handling),
+  #         and the AI Layer 2 contract -- that smart-triggers is advisory and
+  #         can never truncate, skip, or otherwise steer a real index run.
+  # -----------------------------------------------------------------------
+  indexing-tests:
+    name: Indexing Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install indexing dependencies
+        run: pip install -r services/indexing/requirements.txt
+
+      - name: Run indexing unit tests
+        working-directory: services/indexing
+        run: pytest tests/ -v --tb=short
+
+  # -----------------------------------------------------------------------
+  # Job 5: AI agent layer unit tests (offline -- no Ollama, no models pulled)
+  # The suite points OLLAMA_HOST at a closed port on purpose: it proves the
+  # degradation contract (every agent returns its deterministic fallback,
+  # audited, as an HTTP 200), never model quality. Model quality needs a real
+  # 2.2GB model pull and belongs in a manual run, not on every push.
+  # -----------------------------------------------------------------------
+  ai-agents-tests:
+    name: AI Agent Layer Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ai-agents dependencies
+        run: pip install -r services/ai-agents/requirements.txt
+
+      - name: Run ai-agents unit tests
+        working-directory: services/ai-agents
+        run: pytest tests/ -v --tb=short
+
+  # -----------------------------------------------------------------------
+  # Job 6: Integration tests (D8) -- real Docker stack, real HTTP calls
+  # across service boundaries. Only the core pipeline services are started
+  # (postgres, manticoresearch, ingestion, validation, indexing, api) --
+  # ollama/ollama-init/ai-agents are deliberately excluded here: pulling
+  # qwen2.5:3b + nomic-embed-text adds ~10 minutes to every CI run for
+  # behavior this job doesn't test. The agent layer's own contract is covered
+  # offline by the ai-agents-tests job above.
+  # -----------------------------------------------------------------------
+  integration-tests:
+    name: Integration Tests (E2E pipeline)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Postgres + API key only -- no AWS. S3 archival is best-effort and
+      # simply no-ops without AWS credentials (see decisions.md, FR-03).
+      # AI_AGENTS_ENABLED=false is explicit rather than incidental: this job
+      # never starts ollama/ai-agents, and every stage would otherwise spend a
+      # probe timeout discovering that for itself on every run.
+      - name: Create CI .env
+        run: |
+          cat > .env << 'EOF'
+          POSTGRES_USER=ci_user
+          POSTGRES_PASSWORD=ci_only_not_a_real_secret
+          POSTGRES_DB=sep_registry
+          API_KEY=ci_only_not_a_real_secret
+          AI_AGENTS_ENABLED=false
+          EOF
+
+      - name: Start core pipeline services and wait for healthy
+        run: docker compose up --build -d --wait --wait-timeout 180 postgres manticoresearch ingestion validation indexing api
+
+      - name: Install integration test dependencies
+        run: pip install -r tests/integration/requirements.txt
+
+      - name: Run integration tests
+        env:
+          API_KEY: ci_only_not_a_real_secret
+        run: pytest tests/integration -v --tb=short
+
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v --remove-orphans
+
+  # -----------------------------------------------------------------------
+  # Job 7: Repo-level sanity check + Docker build
   # -----------------------------------------------------------------------
   build:
     name: Root Build Check

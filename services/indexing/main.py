@@ -14,7 +14,9 @@ from pathlib import Path
 import psycopg
 import requests
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
+
+from ai_agents import AI_AGENTS_URL, agents_reachable, ai_enabled, call_agent
 
 PROCESSED_DATA_PATH = Path(os.getenv("PROCESSED_DATA_PATH", "/app/data/processed"))
 AUDIT_LOG_PATH = Path(os.getenv("AUDIT_LOG_PATH", "/app/data/logs/indexing_audit.log"))
@@ -22,6 +24,14 @@ MANTICORE_URL = os.getenv("MANTICORE_URL", "http://manticoresearch:9308").rstrip
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 INDEX_NAME = os.getenv("INDEX_NAME", "sep_records")
 PIPELINE_VERSION = os.getenv("PIPELINE_VERSION", "0.1.0")
+
+# Fields this stage can change in a document, reported to the smart-triggers
+# agent as the diff profile of the batch. Hand-maintained against to_document().
+INDEXED_FIELDS = [
+    "declaration_id", "patent_number", "declarant_company", "specification_number",
+    "technology_generation", "release_version", "licensing_terms", "status",
+    "is_overdeclaration", "patent_title", "patent_abstract",
+]
 
 app = FastAPI(title="SEP Indexing Service", version=PIPELINE_VERSION)
 
@@ -111,6 +121,66 @@ def to_document(record: dict) -> dict:
     }
 
 
+def index_size() -> int:
+    """Current document count, for the smart-triggers agent's diff context."""
+    try:
+        response = manticore_sql(f"SELECT COUNT(*) AS total FROM {INDEX_NAME}", timeout=5)
+        payload = response.json()
+        payload = payload[0] if isinstance(payload, list) and payload else payload
+        return int(payload.get("data", [{}])[0].get("total", 0))
+    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+        return 0
+
+
+def ai_index_decision(run_id: str, record_count: int) -> dict | None:
+    """docs/ai_agent_integration.md Layer 2: ask before indexing, act on nothing.
+
+    The agent's answer is recorded in the run summary and the audit log, and
+    that is deliberately all it does. Honouring `full_reindex` would mean
+    letting a 3B model trigger a TRUNCATE of the live index, and honouring
+    `skip` would mean letting it silently drop a batch a human asked to index.
+    Neither is a decision this pipeline delegates -- what the agent adds is a
+    written rationale next to every run, not control over it.
+    """
+    if not ai_enabled() or not agents_reachable():
+        return None
+    result = call_agent("/devops/smart-triggers", {
+        "batch_id": run_id,
+        "records_modified_count": record_count,
+        "fields_changed": INDEXED_FIELDS,
+        "total_index_size": index_size(),
+    })
+    if result is None:
+        return None
+    audit(
+        "ai_index_decision",
+        run_id=run_id,
+        decision=result.get("decision"),
+        fallback_used=result.get("fallback_used"),
+    )
+    return {
+        "decision": result.get("decision"),
+        "rationale": result.get("rationale"),
+        "fallback_used": result.get("fallback_used"),
+        "advisory_only": True,
+    }
+
+
+def ai_diagnose_failure(run_id: str, stage: str, error: str) -> dict | None:
+    """Attach a plain-language reading of a stage failure to the error response."""
+    if not ai_enabled() or not agents_reachable():
+        return None
+    result = call_agent("/devops/failure-analysis", {
+        "run_id": run_id,
+        "failed_stage": stage,
+        "error_logs": error,
+    })
+    if result is None:
+        return None
+    audit("ai_failure_analysis", run_id=run_id, fallback_used=result.get("fallback_used"))
+    return result
+
+
 def record_run(run_id: str, counts: dict, error: str | None = None) -> None:
     if not DATABASE_URL:
         return
@@ -151,12 +221,24 @@ def health() -> dict:
         "service": "indexing",
         "manticore": manticore_state,
         "manticore_url": MANTICORE_URL,
+        # Reported, never gated on -- same philosophy as `manticore` above.
+        "ai_enabled": ai_enabled(),
+        "ai_agents_url": AI_AGENTS_URL or None,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
 @app.post("/index")
-def index_records() -> dict:
+def index_records(
+    ai: bool | None = Query(
+        default=None,
+        description=(
+            "Override the AI trigger/diagnosis calls for this run. Defaults to "
+            "the AI_AGENTS_ENABLED environment setting; pass ai=false for a "
+            "fast, purely deterministic run."
+        ),
+    ),
+) -> dict:
     """Index every validated record from the processed zone into Manticore."""
     run_id = f"index-{uuid.uuid4().hex[:12]}"
     if not PROCESSED_DATA_PATH.exists():
@@ -166,12 +248,20 @@ def index_records() -> dict:
     if not files:
         raise HTTPException(status_code=400, detail="processed zone is empty - run validation first")
 
+    # Layer 2 agent: a written rationale for this batch, recorded alongside the
+    # run. Advisory only -- see ai_index_decision().
+    ai_decision = None if ai is False else ai_index_decision(run_id, len(files))
+
     try:
         ensure_index()
     except (RuntimeError, requests.RequestException) as exc:
         record_run(run_id, {"input": len(files)}, str(exc))
         audit("index_failed", run_id=run_id, error=str(exc))
-        raise HTTPException(status_code=503, detail=f"Manticore unavailable: {exc}") from exc
+        diagnosis = None if ai is False else ai_diagnose_failure(run_id, "indexing", str(exc))
+        detail: dict | str = f"Manticore unavailable: {exc}"
+        if diagnosis:
+            detail = {"error": detail, "ai_diagnosis": diagnosis}
+        raise HTTPException(status_code=503, detail=detail) from exc
 
     indexed, failed = [], []
     for path in files:
@@ -205,6 +295,7 @@ def index_records() -> dict:
         "records_indexed": counts["output"],
         "records_failed": counts["failed"],
         "index": INDEX_NAME,
+        "ai_trigger": ai_decision,
         "indexed_ids": indexed,
         "failures": failed,
     }

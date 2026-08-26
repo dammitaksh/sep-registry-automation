@@ -217,7 +217,7 @@ graph TB
 | Ingestion | 8001 | 8001 | HTTP |
 | Validation | 8002 | 8002 | HTTP |
 | Indexing | 8003 | 8003 | HTTP |
-| FastAPI (future) | 8000 | 8000 | HTTP |
+| FastAPI (`services/api`, added 2026-08-17) | 8000 | 8000 | HTTP |
 | Grafana (future) | 3000 | 3000 | HTTP |
 | Prometheus (future) | 9090 | 9090 | HTTP |
 

@@ -37,6 +37,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 ENV DATABASE_URL="postgresql://sep_user:sep_pass@localhost:5432/sep_registry" \
     MANTICORE_URL="http://localhost:9308" \
     FIXTURES_PATH="/app/fixtures" \
+    ETSI_CSV_PATH="/app/fixtures/etsi_csv" \
     RAW_DATA_PATH="/app/data/raw" \
     AUDIT_LOG_PATH="/app/data/logs/ingestion_audit.log" \
     PORT=8001 \
