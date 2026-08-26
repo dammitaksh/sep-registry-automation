@@ -306,6 +306,95 @@ services:
       retries: 10
       start_period: 15s
 
+  # ============================================================
+  # Airflow Orchestration (P4 — automates ingest→validate→index)
+  # ============================================================
+
+  airflow-postgres:
+    image: postgres:15-alpine
+    container_name: sep_airflow_postgres
+    restart: unless-stopped
+    networks:
+      - sep_network
+    environment:
+      - POSTGRES_USER=airflow
+      - POSTGRES_PASSWORD=airflow
+      - POSTGRES_DB=airflow
+    ports:
+      - "5433:5432"
+    volumes:
+      - airflow_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  airflow-webserver:
+    image: apache/airflow:2.7.3-python3.11
+    container_name: sep_airflow_webserver
+    restart: unless-stopped
+    networks:
+      - sep_network
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+    environment:
+      - AIRFLOW_HOME=/airflow
+      - AIRFLOW__CORE__DAGS_FOLDER=/airflow/dags
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__CORE__UNIT_TEST_MODE=False
+      - AIRFLOW__CORE__EXPOSE_CONFIG=True
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql://airflow:airflow@airflow-postgres:5432/airflow
+      - AIRFLOW__WEBSERVER__SECRET_KEY=airflow-secret-key-local-only
+      - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=True
+      - _AIRFLOW_WWW_USER_CREATE=true
+      - _AIRFLOW_WWW_USER_USERNAME=admin
+      - _AIRFLOW_WWW_USER_PASSWORD=admin
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./dags:/airflow/dags
+      - airflow_logs:/airflow/logs
+      - airflow_plugins:/airflow/plugins
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    command: webserver
+
+  airflow-scheduler:
+    image: apache/airflow:2.7.3-python3.11
+    container_name: sep_airflow_scheduler
+    restart: unless-stopped
+    networks:
+      - sep_network
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+      airflow-webserver:
+        condition: service_healthy
+    environment:
+      - AIRFLOW_HOME=/airflow
+      - AIRFLOW__CORE__DAGS_FOLDER=/airflow/dags
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql://airflow:airflow@airflow-postgres:5432/airflow
+      - AIRFLOW__WEBSERVER__SECRET_KEY=airflow-secret-key-local-only
+    volumes:
+      - ./dags:/airflow/dags
+      - airflow_logs:/airflow/logs
+      - airflow_plugins:/airflow/plugins
+    command: scheduler
+    healthcheck:
+      test: ["CMD-SHELL", "airflow jobs check --job-type SchedulerJob --hostname $${HOSTNAME}"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
 # ============================================================
 # Persistent Volumes
 # ============================================================
@@ -323,6 +412,12 @@ volumes:
   ai_agents_logs:
     driver: local
   ollama_cache:
+    driver: local
+  airflow_pg_data:
+    driver: local
+  airflow_logs:
+    driver: local
+  airflow_plugins:
     driver: local
 
 # ============================================================
