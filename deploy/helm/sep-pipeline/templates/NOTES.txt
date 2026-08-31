@@ -1,0 +1,54 @@
+SEP Registry Pipeline {{ .Chart.AppVersion }} — release {{ .Release.Name }}
+
+Images:  {{ .Values.image.repository }}/sep-<service>:{{ include "sep.imageTag" . }}
+
+1. Watch it come up. On a cold cluster the model pull takes 5-7 minutes and
+   ai-agents stays in Init until it finishes — that is expected, not a failure:
+
+     kubectl -n {{ .Release.Namespace }} get pods -w
+     kubectl -n {{ .Release.Namespace }} logs -f job/{{ include "sep.fullname" . }}-ollama-models
+
+2. Drive the pipeline. The control-plane services are ClusterIP-only on
+   purpose (they have no authentication), so reach them with port-forward:
+
+     kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "sep.fullname" . }}-ingestion 8001:8001 &
+     curl -X POST "http://localhost:8001/ingest?ai=false"
+
+   Or run all three from inside the cluster in one shot:
+
+     kubectl -n {{ .Release.Namespace }} run sep-pipeline-run --rm -i --restart=Never \
+       --image=curlimages/curl:8.10.1 -- sh -c '
+         curl -sS -X POST http://{{ include "sep.fullname" . }}-ingestion:8001/ingest?ai=false &&
+         curl -sS -X POST http://{{ include "sep.fullname" . }}-validation:8002/validate?ai=false &&
+         curl -sS -X POST http://{{ include "sep.fullname" . }}-indexing:8003/index?ai=false'
+
+3. Query the registry:
+{{- if .Values.ingress.enabled }}
+
+     curl -H "X-API-Key: <key>" https://{{ .Values.ingress.host }}/records?technology=5G
+{{- else }}
+
+     kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "sep.fullname" . }}-api 8000:8000
+     curl -H "X-API-Key: <key>" "http://localhost:8000/records?technology=5G"
+{{- end }}
+
+4. Roll back. Helm keeps the full release history, and because CD pins
+   image.tag to a commit SHA this restores an exact set of binaries:
+
+     helm -n {{ .Release.Namespace }} history {{ .Release.Name }}
+     helm -n {{ .Release.Namespace }} rollback {{ .Release.Name }} <REVISION>
+
+{{- if eq .Values.persistence.shared.accessMode "ReadWriteOnce" }}
+
+WARNING: persistence.shared.accessMode is ReadWriteOnce. The pipeline services
+share the raw and processed data zones, so this only works while every pod
+lands on the same node. It will break silently as soon as the cluster has more
+than one schedulable node. Use a ReadWriteMany StorageClass for anything but a
+single-node cluster.
+{{- end }}
+{{- if not .Values.config.ai.enabled }}
+
+NOTE: config.ai.enabled is false. Every stage will skip its AI pass and behave
+exactly as it did before the agent layer existed. Nothing fails; the run
+summaries just report enabled=false.
+{{- end }}

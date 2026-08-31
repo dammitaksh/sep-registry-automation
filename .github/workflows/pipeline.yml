@@ -5,6 +5,26 @@ on:
     branches: ["main", "develop"]
   pull_request:
     branches: ["main"]
+  # FR-24. Lets the pipeline run (and a dataset version be produced) on demand
+  # from the Actions tab, not only when someone happens to push.
+  workflow_dispatch:
+    inputs:
+      run_pipeline:
+        description: "Run the full pipeline and publish a dataset version"
+        type: boolean
+        default: true
+
+# Default-deny. The two jobs that need more (packages:write to publish images,
+# contents:write is never granted) raise it at the job level only.
+permissions:
+  contents: read
+
+concurrency:
+  # A second push to main must not race the first one's pipeline run -- both
+  # would drive the same S3 dataset remote. Queue instead of cancelling: a
+  # half-finished `dvc push` is worse than a slow one.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   # -----------------------------------------------------------------------
@@ -225,7 +245,313 @@ jobs:
       - name: Build Docker image
         run: docker build -t sep-pipeline .
 
-      - name: Run DVC pipeline
+      # FR-20 / NFR-02. This deliberately does NOT run `dvc repro`: reproducing
+      # the pipeline needs the full Docker stack (the stages drive the services
+      # over HTTP), and pushing needs the S3 credentials, neither of which
+      # belongs in this job. What it does do is fail if dvc.yaml, params.yaml,
+      # or dvc.lock are malformed or out of sync with each other -- which the
+      # previous `dvc repro || echo "..."` could never do, because the `||`
+      # swallowed every possible failure and the job passed by doing nothing.
+      - name: Validate DVC pipeline definition
         run: |
-          pip install dvc
-          dvc repro || echo "No DVC pipeline stages defined yet"
+          pip install "dvc==3.67.1"
+          dvc dag
+          dvc data status --granular --unchanged --json > /dev/null
+
+  # -----------------------------------------------------------------------
+  # Job 8: Copy-drift guards
+  #
+  # Three files exist in more than one place for reasons that are correct but
+  # unenforced by anything except a comment. This job is the enforcement.
+  #
+  #   services/*/ai_agents.py       duplicated into all 4 pipeline services,
+  #                                 because each builds from its own Docker
+  #                                 context with its own requirements.txt.
+  #   db/init.sql                   copied into the Helm chart, because Helm
+  #   docs/data_schema.md           cannot read files outside the chart dir.
+  # -----------------------------------------------------------------------
+  drift-check:
+    name: Copy-Drift Guards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The four ai_agents.py copies must be identical
+        run: |
+          for svc in validation indexing api; do
+            diff -u services/ingestion/ai_agents.py "services/$svc/ai_agents.py" \
+              || { echo "::error::services/$svc/ai_agents.py has drifted from the ingestion copy. Change one, change all."; exit 1; }
+          done
+          echo "All four ai_agents.py copies are identical."
+
+      - name: Helm chart file copies must match their source of truth
+        run: |
+          diff -u db/init.sql deploy/helm/sep-pipeline/files/init.sql \
+            || { echo "::error::deploy/helm/sep-pipeline/files/init.sql has drifted from db/init.sql. Re-copy it."; exit 1; }
+          diff -u docs/data_schema.md deploy/helm/sep-pipeline/files/data_schema.md \
+            || { echo "::error::deploy/helm/sep-pipeline/files/data_schema.md has drifted from docs/data_schema.md. Re-copy it."; exit 1; }
+          echo "Chart file copies are in sync."
+
+  # -----------------------------------------------------------------------
+  # Job 9: Helm chart validation
+  #
+  # Renders the chart and validates every resource against the real Kubernetes
+  # API schemas. Catches malformed templates and invalid manifests without
+  # needing a cluster to exist.
+  # -----------------------------------------------------------------------
+  helm-lint:
+    name: Helm Chart Lint + Schema Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+
+      - name: helm lint
+        run: |
+          helm lint deploy/helm/sep-pipeline \
+            --set secrets.postgresPassword=ci-not-a-real-secret \
+            --set secrets.apiKey=ci-not-a-real-secret
+
+      - name: Render manifests
+        run: |
+          helm template sep deploy/helm/sep-pipeline \
+            --set secrets.postgresPassword=ci-not-a-real-secret \
+            --set secrets.apiKey=ci-not-a-real-secret \
+            --set image.tag=ci > /tmp/rendered.yaml
+          grep -c '^kind:' /tmp/rendered.yaml
+
+      - name: Validate against Kubernetes API schemas
+        run: |
+          curl -sL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz \
+            | tar xz -C /tmp kubeconform
+          /tmp/kubeconform -strict -summary -kubernetes-version 1.29.0 /tmp/rendered.yaml
+
+      - name: The required-secret guards must actually fire
+        run: |
+          # NFR-06: installing without a password must fail loudly, exactly as
+          # `docker compose up` does without .env. If this SUCCEEDS the guard is
+          # broken and a registry could come up on an empty credential.
+          if helm template sep deploy/helm/sep-pipeline >/dev/null 2>&1; then
+            echo "::error::Chart rendered with no secrets set -- the required() guards are not working."
+            exit 1
+          fi
+          echo "Chart correctly refuses to render without credentials."
+
+  # -----------------------------------------------------------------------
+  # Job 10: Publish service images to GHCR  (D9, FR-25 "deploy" prerequisite)
+  #
+  # Five images, tagged with the commit SHA and with `latest`. The SHA tag is
+  # the one that matters: it is what the Helm chart's image.tag is pinned to on
+  # deploy, which is what makes `helm rollback` restore a known set of binaries
+  # rather than whatever `latest` points at today.
+  #
+  # main only. Pushes to develop and PRs are tested but not published.
+  # -----------------------------------------------------------------------
+  publish-images:
+    name: Publish ${{ matrix.service }} image
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs:
+      - ingestion-tests
+      - validation-tests
+      - api-tests
+      - indexing-tests
+      - ai-agents-tests
+      - integration-tests
+      - drift-check
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [ingestion, validation, indexing, api, ai-agents]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Lowercase the owner
+        id: owner
+        run: echo "value=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ./services/${{ matrix.service }}
+          push: true
+          tags: |
+            ghcr.io/${{ steps.owner.outputs.value }}/sep-${{ matrix.service }}:${{ github.sha }}
+            ghcr.io/${{ steps.owner.outputs.value }}/sep-${{ matrix.service }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # -----------------------------------------------------------------------
+  # Job 11: Run the pipeline and publish a dataset version  (FR-24, FR-20)
+  #
+  # This is the job that makes "push to main triggers the full pipeline" true.
+  # It brings the real stack up in the runner, runs `dvc repro` end to end, and
+  # uploads the resulting dataset version to S3.
+  #
+  # It degrades rather than failing when the AWS secrets are absent: the
+  # pipeline still runs and dvc.lock + metrics are uploaded as build artifacts,
+  # so a fork or a repo without the secrets configured still gets the proof
+  # that the pipeline reproduces on a clean machine.
+  #
+  # ollama/ai-agents are deliberately not started -- SEP_PIPELINE_AI is false
+  # for the same reason params.yaml defaults ai to false: a versioned dataset
+  # should be reproducible, and CPU inference on an unpinned 3B model is not.
+  # -----------------------------------------------------------------------
+  pipeline-run:
+    name: Run Pipeline + Publish Dataset Version
+    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.run_pipeline)
+    needs: [integration-tests]
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: ap-south-1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Create .env
+        run: |
+          cat > .env << 'EOF'
+          POSTGRES_USER=ci_user
+          POSTGRES_PASSWORD=ci_only_not_a_real_secret
+          POSTGRES_DB=sep_registry
+          API_KEY=ci_only_not_a_real_secret
+          AI_AGENTS_ENABLED=false
+          EOF
+
+      - name: Start the pipeline stack
+        run: |
+          docker compose up --build -d --wait --wait-timeout 240 \
+            postgres manticoresearch ingestion validation indexing api
+
+      - name: Install DVC
+        run: pip install "dvc==3.67.1" "dvc-s3==3.3.0"
+
+      - name: Reproduce the pipeline
+        run: dvc repro --force
+
+      - name: Show the dataset version this run produced
+        run: |
+          dvc metrics show
+          echo '--- dvc.lock hashes ---'
+          grep -A3 'path: data/' dvc.lock
+
+      - name: Publish dataset version to S3
+        if: env.AWS_ACCESS_KEY_ID != ''
+        run: dvc push
+
+      - name: Confirm the remote is in sync
+        if: env.AWS_ACCESS_KEY_ID != ''
+        run: dvc status --cloud
+
+      - name: No S3 credentials configured — dataset stays local
+        if: env.AWS_ACCESS_KEY_ID == ''
+        run: |
+          echo "::notice::AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY are not set as repository secrets."
+          echo "::notice::The pipeline ran and reproduced, but the dataset version was not uploaded."
+          echo '::notice::Add both secrets to enable "dvc push" from CI. See docs/DVC_SETUP.md.'
+
+      - name: Upload the dataset version manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: dataset-version-${{ github.sha }}
+          path: |
+            dvc.lock
+            metrics/
+          retention-days: 90
+
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v --remove-orphans
+
+  # -----------------------------------------------------------------------
+  # Job 12: Deploy to Kubernetes  (D10)
+  #
+  # Runs only when a KUBE_CONFIG secret exists, so it is a clean no-op until a
+  # cluster is actually available rather than a permanently red job.
+  #
+  # --atomic is the rollback mechanism (NFR-11): if any pod fails to become
+  # ready inside the timeout, Helm reverts the release to the previous revision
+  # automatically. A manual rollback is `helm rollback sep <REVISION>`, and it
+  # restores an exact set of image SHAs because image.tag is pinned below.
+  # -----------------------------------------------------------------------
+  deploy:
+    name: Deploy to Kubernetes
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [publish-images, helm-lint]
+    env:
+      KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+    steps:
+      - name: Skip if no cluster is configured
+        if: env.KUBE_CONFIG == ''
+        run: |
+          echo "::notice::KUBE_CONFIG secret is not set -- no deploy target configured yet."
+          echo "::notice::Images for this commit are published and the chart is validated;"
+          echo "::notice::add a base64 KUBE_CONFIG secret to turn this job on. See deploy/README.md."
+
+      - uses: actions/checkout@v4
+        if: env.KUBE_CONFIG != ''
+
+      - uses: azure/setup-helm@v4
+        if: env.KUBE_CONFIG != ''
+        with:
+          version: v3.16.3
+
+      - name: Configure kubectl
+        if: env.KUBE_CONFIG != ''
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+
+      - name: Lowercase the owner
+        if: env.KUBE_CONFIG != ''
+        id: owner
+        run: echo "value=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - name: helm upgrade --install
+        if: env.KUBE_CONFIG != ''
+        run: |
+          helm upgrade --install sep deploy/helm/sep-pipeline \
+            --namespace "${{ vars.K8S_NAMESPACE || 'sep' }}" --create-namespace \
+            --set image.repository=ghcr.io/${{ steps.owner.outputs.value }} \
+            --set image.tag=${{ github.sha }} \
+            --set secrets.existingSecret=sep-secrets \
+            --set persistence.shared.storageClass="${{ vars.RWX_STORAGE_CLASS }}" \
+            --atomic \
+            --timeout 20m
+
+      - name: Report what is running
+        if: env.KUBE_CONFIG != ''
+        run: |
+          helm -n "${{ vars.K8S_NAMESPACE || 'sep' }}" history sep | tail -5
+          kubectl -n "${{ vars.K8S_NAMESPACE || 'sep' }}" get pods

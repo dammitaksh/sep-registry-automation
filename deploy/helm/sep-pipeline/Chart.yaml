@@ -1,0 +1,23 @@
+apiVersion: v2
+name: sep-pipeline
+description: >-
+  SEP Registry Pipeline — ingestion, validation, indexing, a read-only query API,
+  and a nine-agent local-LLM layer over Ollama, with PostgreSQL and Manticore
+  Search. The Kubernetes translation of docker-compose.yml.
+type: application
+
+# version    = the chart's own version. Bump on any template change.
+# appVersion = the pipeline release these defaults target; it is also the
+#              default image tag, so `--set image.tag=<sha>` is what a CD job
+#              overrides per deploy.
+version: 0.1.0
+appVersion: "0.1.0"
+
+keywords:
+  - sep
+  - patents
+  - etl
+  - pipeline
+home: https://github.com/dammitaksh/sep-registry-automation
+maintainers:
+  - name: sep-pipeline

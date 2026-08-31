@@ -1,0 +1,93 @@
+{{- if .Values.manticore.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sep.manticoreHost" . }}
+  labels:
+    {{- include "sep.labels" . | nindent 4 }}
+    app.kubernetes.io/component: manticore
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.manticore.httpPort }}
+      targetPort: http
+      name: http
+    - port: {{ .Values.manticore.sqlPort }}
+      targetPort: mysql
+      name: mysql
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: manticore
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "sep.manticoreHost" . }}
+  labels:
+    {{- include "sep.labels" . | nindent 4 }}
+    app.kubernetes.io/component: manticore
+spec:
+  serviceName: {{ include "sep.manticoreHost" . }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: manticore
+  template:
+    metadata:
+      labels:
+        {{- include "sep.labels" . | nindent 8 }}
+        app.kubernetes.io/component: manticore
+      {{- with .Values.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: manticore
+          image: {{ .Values.manticore.image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: EXTRA_OPTS
+              value: "--log_level=info"
+          ports:
+            - name: http
+              containerPort: {{ .Values.manticore.httpPort }}
+            - name: mysql
+              containerPort: {{ .Values.manticore.sqlPort }}
+          # TCP rather than the compose healthcheck's `mysql -e 'SHOW STATUS'`:
+          # the probe should not depend on a client binary staying in the image.
+          readinessProbe:
+            tcpSocket:
+              port: mysql
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 10
+          livenessProbe:
+            tcpSocket:
+              port: mysql
+            initialDelaySeconds: 40
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.manticore.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/manticore
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.persistence.manticore.storageClass }}
+        storageClassName: {{ .Values.persistence.manticore.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.manticore.size }}
+{{- end }}

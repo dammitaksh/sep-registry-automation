@@ -1,0 +1,289 @@
+# ==============================================================================
+# SEP Registry Pipeline — Helm values
+#
+# This is the Kubernetes translation of docker-compose.yml. Everything that was
+# an `environment:` block there is a `env:` map here, and the boot ordering that
+# compose expressed with `depends_on: condition: service_healthy` is expressed
+# here with readiness probes plus init containers that block until a dependency
+# answers.
+#
+# READ THIS FIRST — the one real portability constraint:
+#
+#   The pipeline stages share filesystems. `ingestion` writes /app/data/raw and
+#   `validation` reads it; `validation` writes /app/data/processed and
+#   `indexing` reads it. Under Compose those were named volumes mounted into
+#   several containers, which is free. Under Kubernetes it requires
+#   ReadWriteMany PersistentVolumeClaims, and most default StorageClasses only
+#   offer ReadWriteOnce.
+#
+#   So `persistence.shared.accessMode` below is ReadWriteMany and you must point
+#   `persistence.shared.storageClass` at a class that can honour it — NFS,
+#   CephFS, AWS EFS, Azure Files, Longhorn. On a single-node cluster (Docker
+#   Desktop, k3s, minikube) ReadWriteOnce happens to work because every pod
+#   lands on the same node, and `persistence.shared.accessMode: ReadWriteOnce`
+#   is a valid override there. It will silently stop working the moment you add
+#   a second node, so it is not the default.
+# ==============================================================================
+
+nameOverride: ""
+fullnameOverride: ""
+
+# ------------------------------------------------------------------------------
+# Images
+# ------------------------------------------------------------------------------
+image:
+  # Built and pushed by the `publish-images` job in .github/workflows/pipeline.yml
+  # as ghcr.io/<owner>/sep-<service>:<tag>.
+  repository: ghcr.io/dammitaksh
+  # Overridden per deploy with --set image.tag=$GITHUB_SHA. Chart appVersion is
+  # only the fallback; pinning to a commit SHA is what makes `helm rollback`
+  # meaningful.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Needed if the GHCR packages are private. Create the secret first:
+#   kubectl create secret docker-registry ghcr \
+#     --docker-server=ghcr.io --docker-username=<user> --docker-password=<PAT>
+imagePullSecrets: []
+
+# ------------------------------------------------------------------------------
+# Secrets
+#
+# NEVER put real values in this file. Either:
+#   (a) create the secret out of band and set existingSecret, or
+#   (b) pass them at install time with --set, from your CD system's secret store.
+# ------------------------------------------------------------------------------
+secrets:
+  # If set, the chart uses this Secret and creates none of its own. Preferred.
+  existingSecret: ""
+  # Only used when existingSecret is empty.
+  postgresUser: sep_user
+  postgresPassword: ""
+  postgresDb: sep_registry
+  apiKey: ""
+  # Optional — enables ingestion's best-effort S3 archival (FR-03). Leave blank
+  # and the feature is simply off, exactly as under Compose.
+  awsAccessKeyId: ""
+  awsSecretAccessKey: ""
+
+# ------------------------------------------------------------------------------
+# Storage
+# ------------------------------------------------------------------------------
+persistence:
+  # The two data zones plus the audit-log volume, all shared between pipeline
+  # services. See the ReadWriteMany warning at the top of this file.
+  shared:
+    enabled: true
+    storageClass: ""
+    accessMode: ReadWriteMany
+    rawSize: 5Gi
+    processedSize: 5Gi
+    logsSize: 2Gi
+  postgres:
+    storageClass: ""
+    size: 10Gi
+  manticore:
+    storageClass: ""
+    size: 10Gi
+  ollama:
+    storageClass: ""
+    # qwen2.5:3b (~1.9GB) + nomic-embed-text (~274MB), with headroom.
+    size: 15Gi
+  aiAgentsLogs:
+    storageClass: ""
+    size: 1Gi
+
+# ------------------------------------------------------------------------------
+# Shared pipeline configuration (non-secret) — mirrors .env.example
+# ------------------------------------------------------------------------------
+config:
+  pipelineVersion: "0.1.0"
+  indexName: sep_records
+  maxPageSize: "100"
+
+  ai:
+    # Master switch. false makes every stage behave exactly as it did before the
+    # AI layer existed — the layer is never a dependency.
+    enabled: true
+    timeoutSeconds: "180"
+    probeTimeoutSeconds: "3"
+    enrichmentMaxRecords: "25"
+    dedupMaxCandidates: "10"
+    dedupThreshold: "0.90"
+    driftZScore: "2.0"
+
+  ollama:
+    generationModel: "qwen2.5:3b"
+    embeddingModel: "nomic-embed-text"
+    # CPU inference runs at ~7 tok/s; the in-code default of 8000ms causes
+    # silent fallbacks. 150s is ~2x the slowest observed agent.
+    fallbackTimeoutMs: "150000"
+
+  s3:
+    bucket: ""
+    prefix: "raw/"
+    region: "ap-south-1"
+
+# ------------------------------------------------------------------------------
+# Application services
+#
+# One entry renders one Deployment + one Service. The order of the pipeline is
+# enforced at runtime by init containers (see `waitFor`), not by install order —
+# Helm has no ordering primitive that survives a rolling update.
+# ------------------------------------------------------------------------------
+services:
+
+  ingestion:
+    enabled: true
+    port: 8001
+    # Must stay 1: writes to a shared filesystem and holds no lock.
+    replicas: 1
+    needsDatabase: true
+    waitFor: [postgres]
+    mounts:
+      - claim: raw-data
+        path: /app/data/raw
+      - claim: pipeline-logs
+        path: /app/data/logs
+    env:
+      FIXTURES_PATH: /app/fixtures
+      ETSI_CSV_PATH: /app/fixtures/etsi_csv
+      RAW_DATA_PATH: /app/data/raw
+      AUDIT_LOG_PATH: /app/data/logs/ingestion_audit.log
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits:   {cpu: 500m, memory: 512Mi}
+
+  validation:
+    enabled: true
+    port: 8002
+    replicas: 1
+    needsDatabase: true
+    waitFor: [postgres, ingestion]
+    mounts:
+      - claim: raw-data
+        path: /app/data/raw
+      - claim: processed-data
+        path: /app/data/processed
+      - claim: pipeline-logs
+        path: /app/data/logs
+    env:
+      RAW_DATA_PATH: /app/data/raw
+      PROCESSED_DATA_PATH: /app/data/processed
+      SCHEMA_PATH: /app/docs/data_schema.md
+      AUDIT_LOG_PATH: /app/data/logs/validation_audit.log
+    resources:
+      requests: {cpu: 200m, memory: 512Mi}
+      limits:   {cpu: "1",  memory: 1Gi}
+
+  indexing:
+    enabled: true
+    port: 8003
+    replicas: 1
+    needsDatabase: true
+    needsManticore: true
+    waitFor: [postgres, manticore, validation]
+    mounts:
+      - claim: processed-data
+        path: /app/data/processed
+      - claim: pipeline-logs
+        path: /app/data/logs
+    env:
+      PROCESSED_DATA_PATH: /app/data/processed
+      AUDIT_LOG_PATH: /app/data/logs/indexing_audit.log
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits:   {cpu: 500m, memory: 512Mi}
+
+  api:
+    enabled: true
+    port: 8000
+    # The only service safe to scale: stateless, read-only, every read goes over
+    # the network to Postgres or Manticore and nothing is written to disk.
+    replicas: 2
+    needsDatabase: true
+    needsManticore: true
+    needsApiKey: true
+    waitFor: [postgres, manticore]
+    mounts: []
+    env: {}
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits:   {cpu: 500m, memory: 512Mi}
+
+  ai-agents:
+    enabled: true
+    port: 8004
+    replicas: 1
+    needsDatabase: false
+    waitFor: [ollama-models]
+    mounts:
+      - claim: ai-agents-logs
+        path: /app/data/logs
+    env:
+      AUDIT_LOG_PATH: /app/data/logs/ai_agents_audit.log
+    resources:
+      requests: {cpu: 200m, memory: 512Mi}
+      limits:   {cpu: "1",  memory: 1Gi}
+
+# ------------------------------------------------------------------------------
+# Data services
+# ------------------------------------------------------------------------------
+postgres:
+  enabled: true
+  image: postgres:15-alpine
+  port: 5432
+  resources:
+    requests: {cpu: 200m, memory: 512Mi}
+    limits:   {cpu: "1",  memory: 1Gi}
+
+manticore:
+  enabled: true
+  image: manticoresearch/manticore:6.3.0
+  httpPort: 9308
+  sqlPort: 9306
+  resources:
+    requests: {cpu: 200m, memory: 512Mi}
+    limits:   {cpu: "1",  memory: 2Gi}
+
+ollama:
+  enabled: true
+  image: ollama/ollama:latest
+  port: 11434
+  keepAlive: "24h"
+  # A 3B model on CPU. Raise both, and add the nvidia runtime class below, if
+  # the cluster has GPUs — the model is a configuration value, not a rewrite.
+  resources:
+    requests: {cpu: "1", memory: 4Gi}
+    limits:   {cpu: "4", memory: 8Gi}
+  # e.g. "nvidia" on a GPU node pool; leave empty for CPU inference.
+  runtimeClassName: ""
+  nodeSelector: {}
+  tolerations: []
+
+# ------------------------------------------------------------------------------
+# Exposure
+# ------------------------------------------------------------------------------
+service:
+  # Only the api service is meant to be reachable from outside the cluster.
+  # The pipeline control-plane endpoints (8001-8004) have NO authentication —
+  # they stay ClusterIP-only, which is the Kubernetes equivalent of not
+  # publishing those ports to the host.
+  api:
+    type: ClusterIP
+    port: 8000
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: sep.example.com
+  tls: []
+
+# ------------------------------------------------------------------------------
+# Scheduling — applied to every workload in the chart
+# ------------------------------------------------------------------------------
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
