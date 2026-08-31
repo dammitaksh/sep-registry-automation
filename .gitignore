@@ -25,10 +25,15 @@ Thumbs.db
 
 # DVC cache
 .dvc/cache
+# Credentials for the DVC S3 remote, if you ever choose to store them here
+# instead of exporting them from .env (see docs/DVC_SETUP.md).
+.dvc/config.local
 
-# Raw / processed data (tracked by DVC, not git)
-data/raw/*
-data/processed/*
+# NOTE: data/raw and data/processed are NOT listed here any more. They are
+# `outs` of the DVC pipeline (dvc.yaml), so DVC owns their exclusion and writes
+# it to data/.gitignore itself -- which IS committed, on purpose, because it is
+# what tells git those paths are DVC-managed. Duplicating the rule here meant
+# two files could disagree about it.
 
 # Scratch / local artifacts
 deliverables_audit.md

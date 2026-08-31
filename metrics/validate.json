@@ -1,0 +1,9 @@
+{
+  "records_read": 11,
+  "records_valid": 8,
+  "records_rejected": 2,
+  "records_skipped_as_duplicate": 1,
+  "overdeclarations_flagged": 4,
+  "postgres_upserted": 8,
+  "run_id": "validate-968691c1b591"
+}

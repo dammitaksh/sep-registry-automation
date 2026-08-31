@@ -64,6 +64,15 @@ services:
     volumes:
       - raw_data:/app/data/raw
       - pipeline_logs:/app/data/logs
+      # FR-20 / NFR-02: the fixtures are also COPYed into the image (so the
+      # container still works standalone), but DVC tracks the HOST copy as the
+      # `ingest` stage's dependency. Without this mount the two drift: editing a
+      # fixture -- or dropping in a real ETSI ISLD-export.csv -- would invalidate
+      # the DVC stage and re-run it, while the container went on serving the
+      # stale fixtures baked in at build time, producing an identical output
+      # under a new dataset version. Read-only, same pattern as ./docs on
+      # `validation` below.
+      - ./services/ingestion/fixtures:/app/fixtures:ro
 
   validation:
     build: ./services/validation

@@ -1,0 +1,77 @@
+# ==============================================================================
+# SEP Registry Pipeline -- DVC pipeline (FR-20, NFR-02)
+#
+# Three stages mirroring the three ETL services. Each one drives the SAME HTTP
+# endpoint a human or the Airflow DAG would call, then snapshots the resulting
+# data zone out of its container onto the host so DVC can version it. See
+# scripts/run_stage.py for why the snapshot step exists.
+#
+#   dvc repro          run whatever is stale, skip whatever is not
+#   dvc dag            show the stage graph
+#   dvc status         what has changed since the last run
+#   dvc metrics show   the per-stage record counts of the current version
+#   dvc push           upload this dataset version to S3
+#
+# The dependency edges below are real data dependencies, not just ordering:
+# `validate` reads what `ingest` wrote to data/raw, and `index` reads what
+# `validate` wrote to data/processed. Change a fixture and DVC re-runs all
+# three; change nothing and `dvc repro` correctly does nothing at all.
+# ==============================================================================
+
+stages:
+
+  ingest:
+    cmd: python scripts/run_stage.py ingest
+    deps:
+      # The actual source data. Editing a fixture -- or dropping in a real ETSI
+      # ISLD-export.csv -- invalidates this stage and everything downstream,
+      # which is the whole reason dataset versioning is worth having.
+      - services/ingestion/fixtures
+      - scripts/run_stage.py
+    params:
+      - pipeline.ai
+      - pipeline.ingestion_url
+      - pipeline.ingest_timeout
+    outs:
+      - data/raw
+    metrics:
+      # cache: false -> committed to git rather than pushed to the DVC remote.
+      # These are ~200 byte summaries; having them in the git history is what
+      # makes `dvc metrics diff HEAD~1` meaningful.
+      - metrics/ingest.json:
+          cache: false
+
+  validate:
+    cmd: python scripts/run_stage.py validate
+    deps:
+      - data/raw
+      - scripts/run_stage.py
+      # The canonical schema this stage enforces. If the schema doc changes,
+      # the validated dataset is no longer the same artefact.
+      - docs/data_schema.md
+    params:
+      - pipeline.ai
+      - pipeline.validation_url
+      - pipeline.validate_timeout
+    outs:
+      - data/processed
+    metrics:
+      - metrics/validate.json:
+          cache: false
+
+  index:
+    cmd: python scripts/run_stage.py index
+    deps:
+      - data/processed
+      - scripts/run_stage.py
+    params:
+      - pipeline.ai
+      - pipeline.indexing_url
+      - pipeline.index_timeout
+    # No `outs`: this stage's output is the Manticore index, which lives inside
+    # the search engine, not on a filesystem. It is fully rebuildable from
+    # data/processed by re-running this stage, so there is nothing to version
+    # here -- only the record counts, which are worth keeping.
+    metrics:
+      - metrics/index.json:
+          cache: false

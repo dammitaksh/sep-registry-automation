@@ -1,0 +1,7 @@
+{
+  "records_read": 11,
+  "records_written": 11,
+  "records_failed": 0,
+  "records_archived_to_s3": 11,
+  "run_id": "ingest-e00c02c7176d"
+}
