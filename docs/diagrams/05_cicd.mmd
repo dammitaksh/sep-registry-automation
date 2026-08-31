@@ -1,0 +1,14 @@
+%% .github/workflows/pipeline.yml - 7 parallel jobs
+flowchart TB
+  PUSH["push to main or develop<br/>or PR to main"] --> J
+  subgraph J["GitHub Actions - SEP Pipeline CI"]
+    direction LR
+    J1["ingestion-tests<br/>34 offline"]
+    J2["validation-tests<br/>81 offline"]
+    J3["api-tests<br/>43 offline"]
+    J4["indexing-tests<br/>14 offline"]
+    J5["ai-agents-tests<br/>32 offline, Ollama pointed at a dead port"]
+    J6["integration-tests<br/>22 against a real docker compose stack"]
+    J7["build<br/>root image + dvc repro"]
+  end
+  J --> GREEN["all green - but NO deploy step exists (FR-24 gap)"]

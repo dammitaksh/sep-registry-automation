@@ -1,0 +1,59 @@
+%% PostgreSQL physical schema - source of truth: db/init.sql
+erDiagram
+  SEP_RECORDS {
+    serial    id PK
+    varchar   declaration_id "NOT NULL UNIQUE"
+    varchar   patent_number "NOT NULL"
+    varchar   patent_family_id "EPO INPADOC id - never AI filled"
+    varchar   declarant_company "NOT NULL"
+    varchar   declarant_company_id
+    varchar   standard_project "default 3GPP"
+    varchar   specification_number
+    integer   specification_series "derived"
+    varchar   technology_generation "derived 2G-5G"
+    varchar   release_version
+    varchar   licensing_terms "default FRAND"
+    date      declaration_date
+    date      publication_date
+    date      patent_filing_date
+    date      patent_grant_date
+    varchar   status "active withdrawn superseded"
+    varchar   normalization_status "un-normalized or ai-enriched"
+    boolean   is_overdeclaration "set by rules only"
+    varchar   patent_legal_status
+    text      patent_title
+    text      patent_abstract
+    text_arr  inventors
+    text_arr  cpc_codes
+    text_arr  family_members
+    text      source_url
+    varchar   source_file
+    varchar   pipeline_version
+    timestamp created_at
+    timestamp updated_at
+  }
+  AUDIT_LOG {
+    serial    id PK
+    varchar   table_name "NOT NULL"
+    integer   record_id FK "sep_records.id"
+    varchar   action "INSERT UPDATE DELETE"
+    jsonb     old_values
+    jsonb     new_values
+    varchar   changed_by "default pipeline"
+    timestamp changed_at
+  }
+  PIPELINE_RUNS {
+    serial    id PK
+    varchar   run_id "NOT NULL UNIQUE"
+    timestamp started_at
+    timestamp completed_at
+    varchar   status "running success failed"
+    varchar   stage "ingestion validation indexing"
+    integer   records_input
+    integer   records_output
+    integer   records_failed
+    text      error_message
+    varchar   dvc_version "holds PIPELINE_VERSION"
+    jsonb     metadata
+  }
+  SEP_RECORDS ||--o{ AUDIT_LOG : "trg_sep_audit writes one row per change"

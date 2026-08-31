@@ -46,11 +46,45 @@ curl -s -H "X-API-Key: $API_KEY" "http://localhost:8000/records?technology=5G" |
 `POST /validate` calls the AI agents and can take minutes on CPU. Add `?ai=false`
 for a fast, purely deterministic run.
 
+### The dashboard
+
+```
+http://localhost:8000/ui
+```
+
+A single self-contained page served by `services/api` — no build step, no npm,
+no CDN. It paste-prompts for the `API_KEY` from your `.env` (stored in
+localStorage, sent as the `X-API-Key` header, never in a URL) and then reads
+only this service's own read-only routes.
+
+Five tabs: **Overview** (KPIs and breakdowns from `GET /stats`), **Records**
+(all five FR-16 filters, four sort columns, pagination, click-through to a
+record), **Search** (BM25 via Manticore), **Pipeline runs** (the `pipeline_runs`
+ledger), and **Agent workflows** — a map of all nine agents showing which stage
+calls each one and, more usefully, *when each actually fires*: four are
+conditional, two are dormant in a routine green run, and one has its answer
+discarded by design.
+
+`GET /ui` itself needs no key — it returns markup, not data, and a browser has
+to load the page before anyone can type a key into it. Every route it then
+calls is gated exactly as before.
+
 Or let Airflow do it. Since 2026-08-26 the stack ships an optional scheduler
 that makes those same three calls at 02:00 UTC daily, with retries and a run
 history — UI at http://localhost:8081 (`admin`/`admin`). The services are
 unchanged and every stage stays runnable by hand; see
 [AIRFLOW_SETUP.md](AIRFLOW_SETUP.md).
+
+Or let DVC do it, and version the dataset while it runs. `dvc repro` drives the
+same three endpoints, snapshots both data zones onto the host, records content
+hashes in `dvc.lock`, and skips any stage whose inputs have not changed:
+
+```bash
+pip install "dvc==3.67.1" dvc-s3
+dvc repro          # ingest -> validate -> index, skipping what is unchanged
+dvc metrics show   # record counts for this dataset version
+dvc push           # upload it to S3 (see docs/DVC_SETUP.md for credentials)
+```
 
 **[DEMO_RUNBOOK.md](DEMO_RUNBOOK.md) is the real "how do I run this" document** —
 exact commands, expected output, and a troubleshooting table.
@@ -61,6 +95,8 @@ exact commands, expected output, and a troubleshooting table.
 |---|---|
 | How do I run it, and what should I see? | [DEMO_RUNBOOK.md](DEMO_RUNBOOK.md) |
 | How do I run it on a schedule instead of by hand? | [AIRFLOW_SETUP.md](AIRFLOW_SETUP.md) |
+| How are datasets versioned, and how do I restore an old one? | [docs/DVC_SETUP.md](docs/DVC_SETUP.md) |
+| How do I deploy it to Kubernetes, and how do I roll back? | [deploy/README.md](deploy/README.md) |
 | What calls what, in what order, with line numbers? | [flow.md](flow.md) |
 | *Why* is it built this way? | [decisions.md](decisions.md) |
 | How is the AI layer wired into the pipeline, and what is it not allowed to do? | [docs/ai_agent_integration.md](docs/ai_agent_integration.md) |

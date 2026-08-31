@@ -1,0 +1,152 @@
+{{- if .Values.ollama.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sep.ollamaHost" . }}
+  labels:
+    {{- include "sep.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ollama
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.ollama.port }}
+      targetPort: http
+      name: http
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: ollama
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "sep.ollamaHost" . }}
+  labels:
+    {{- include "sep.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ollama
+spec:
+  serviceName: {{ include "sep.ollamaHost" . }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: ollama
+  template:
+    metadata:
+      labels:
+        {{- include "sep.labels" . | nindent 8 }}
+        app.kubernetes.io/component: ollama
+      {{- with .Values.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- if .Values.ollama.runtimeClassName }}
+      runtimeClassName: {{ .Values.ollama.runtimeClassName }}
+      {{- end }}
+      {{- with .Values.ollama.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.ollama.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: ollama
+          image: {{ .Values.ollama.image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: OLLAMA_KEEP_ALIVE
+              value: {{ .Values.ollama.keepAlive | quote }}
+            # Bind to all interfaces so the Service can reach it; the image
+            # defaults to 127.0.0.1 only.
+            - name: OLLAMA_HOST
+              value: "0.0.0.0:{{ .Values.ollama.port }}"
+          ports:
+            - name: http
+              containerPort: {{ .Values.ollama.port }}
+          readinessProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /api/tags
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.ollama.resources | nindent 12 }}
+          volumeMounts:
+            - name: models
+              mountPath: /root/.ollama
+  volumeClaimTemplates:
+    - metadata:
+        name: models
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.persistence.ollama.storageClass }}
+        storageClassName: {{ .Values.persistence.ollama.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.ollama.size }}
+---
+{{/*
+The Kubernetes equivalent of compose's one-shot `ollama-init` service.
+
+Runs as a Helm hook after install and after every upgrade, and is idempotent —
+`ollama pull` on a model already in the store is a no-op, so re-running it on
+every upgrade costs a few seconds and guarantees a freshly provisioned
+`ollama_cache` PVC is never left empty.
+
+The hook does NOT block ai-agents directly (Helm hooks and workload readiness
+are independent); ai-agents has its own init container that waits for the models
+to actually appear. See "sep.waitContainer" in _helpers.tpl.
+*/}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "sep.fullname" . }}-ollama-models
+  labels:
+    {{- include "sep.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ollama-init
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  # ~2.2GB of downloads on a cold cache; a transient network failure should not
+  # need a manual re-run.
+  backoffLimit: 4
+  # 45 min ceiling. The pull is 5-7 min on a decent connection.
+  activeDeadlineSeconds: 2700
+  template:
+    metadata:
+      labels:
+        {{- include "sep.labels" . | nindent 8 }}
+        app.kubernetes.io/component: ollama-init
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: pull-models
+          image: {{ .Values.ollama.image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: OLLAMA_HOST
+              value: "http://{{ include "sep.ollamaHost" . }}:{{ .Values.ollama.port }}"
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              echo "Waiting for ollama to answer..."
+              until ollama list >/dev/null 2>&1; do sleep 5; done
+              echo "Pulling {{ .Values.config.ollama.generationModel }} (~2GB) and {{ .Values.config.ollama.embeddingModel }} (~274MB)..."
+              ollama pull {{ .Values.config.ollama.generationModel }}
+              ollama pull {{ .Values.config.ollama.embeddingModel }}
+              echo "Model bootstrap complete."
+              ollama list
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits:   {cpu: 500m, memory: 512Mi}
+{{- end }}

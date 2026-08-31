@@ -1,0 +1,38 @@
+%% One full pipeline run, end to end
+sequenceDiagram
+  autonumber
+  participant OP as Operator / Airflow
+  participant I as ingestion 8001
+  participant V as validation 8002
+  participant X as indexing 8003
+  participant A as ai-agents 8004
+  participant PG as PostgreSQL
+  participant M as Manticore
+
+  OP->>I: POST /ingest
+  I->>I: load_source_records - JSON + ETSI CSV
+  I->>I: write /app/data/raw/{declaration_id}.json
+  I->>PG: INSERT pipeline_runs stage=ingestion
+  I->>A: POST /devops/data-drift (skipped if under 2 prior runs)
+  A-->>I: drift verdict - advisory only
+  I-->>OP: 200 records_read / written / failed
+
+  OP->>V: POST /validate
+  V->>V: Pydantic SEPRecord validation
+  V->>V: derive_fields - series to generation
+  V->>V: deduplicate on composite key
+  V->>V: flag_overdeclarations
+  V->>A: /enrichment/classification + metadata-tagging (empty fields only)
+  V->>A: /enrichment/over-declaration + deduplication (advisory)
+  A-->>V: filled fields and findings
+  V->>V: write /app/data/processed/*.json
+  V->>PG: upsert sep_records with per-row savepoint
+  PG->>PG: trg_sep_audit writes audit_log row
+  V-->>OP: 200 valid / rejected / skipped / conflicts
+
+  OP->>X: POST /index
+  X->>A: POST /devops/smart-triggers - advisory only
+  X->>M: CREATE TABLE IF NOT EXISTS then /replace per doc
+  X->>M: FLUSH RAMCHUNK
+  X->>PG: INSERT pipeline_runs stage=indexing
+  X-->>OP: 200 records_indexed

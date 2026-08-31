@@ -1,0 +1,128 @@
+# ==============================================================================
+# Airflow on Kubernetes — values for the OFFICIAL Apache Airflow Helm chart.
+#
+# The sep-pipeline chart deliberately does not package Airflow. Airflow on
+# Kubernetes is a genuinely hard thing to get right (metadata DB migrations,
+# the scheduler's HA semantics, executor choice, log persistence, secret
+# handling, DAG distribution) and Apache maintains a chart that already does
+# all of it. Re-implementing that here would be a worse copy of a solved
+# problem, and it would drift.
+#
+# Install:
+#
+#   helm repo add apache-airflow https://airflow.apache.org
+#   helm repo update
+#   helm upgrade --install airflow apache-airflow/airflow \
+#     --namespace sep --create-namespace \
+#     -f deploy/airflow-values.yaml
+#
+# The DAG itself is unchanged from dags/sep_pipeline_dag.py. It calls the same
+# three HTTP endpoints a human would, so the services need no awareness of
+# Airflow at all -- exactly as under Compose (FR-26).
+# ==============================================================================
+
+# Airflow 2.7.3, matching what docker-compose.yml runs, so the DAG behaves
+# identically in both environments.
+defaultAirflowTag: "2.7.3"
+airflowVersion: "2.7.3"
+
+# KubernetesExecutor: each task runs as its own pod and disappears afterwards.
+# The three tasks are short HTTP calls that spend nearly all their wall-clock
+# time waiting, so keeping Celery workers warm for them would be pure waste.
+executor: "KubernetesExecutor"
+
+# ------------------------------------------------------------------------------
+# DAG distribution
+#
+# git-sync is the option that does not require rebuilding an image to ship a DAG
+# change. For a private repo, create a secret with a read-only deploy key and
+# set sshKeySecret below.
+# ------------------------------------------------------------------------------
+dags:
+  gitSync:
+    enabled: true
+    repo: https://github.com/dammitaksh/sep-registry-automation.git
+    branch: main
+    rev: HEAD
+    depth: 1
+    subPath: "sep-pipeline/dags"
+    wait: 60
+    # sshKeySecret: airflow-git-ssh
+
+# ------------------------------------------------------------------------------
+# Connections the DAG needs.
+#
+# Airflow reads AIRFLOW_CONN_* straight from the environment, so these exist at
+# boot with no "add three connections in the UI" step and nothing to recreate
+# after a reinstall -- the same trick docker-compose.yml uses.
+#
+# The hostnames must match the sep-pipeline release name. These assume
+# `helm install sep deploy/helm/sep-pipeline` in the same namespace; adjust the
+# prefix if you named the release something else.
+# ------------------------------------------------------------------------------
+env:
+  - name: AIRFLOW_CONN_SEP_INGESTION
+    value: "http://sep-sep-pipeline-ingestion:8001"
+  - name: AIRFLOW_CONN_SEP_VALIDATION
+    value: "http://sep-sep-pipeline-validation:8002"
+  - name: AIRFLOW_CONN_SEP_INDEXING
+    value: "http://sep-sep-pipeline-indexing:8003"
+  # Full AI pass by default; "false" makes every task append ?ai=false for a
+  # fast deterministic run. See dags/sep_pipeline_dag.py.
+  - name: SEP_PIPELINE_AI
+    value: "true"
+
+config:
+  core:
+    load_examples: "False"
+    dags_are_paused_at_creation: "True"
+
+# ------------------------------------------------------------------------------
+# The HTTP provider is not in the base image and SimpleHttpOperator needs it.
+# ------------------------------------------------------------------------------
+images:
+  airflow:
+    repository: apache/airflow
+    tag: 2.7.3-python3.11
+
+extraPipPackages:
+  - "apache-airflow-providers-http>=4.5,<5"
+
+# ------------------------------------------------------------------------------
+# Credentials
+#
+# CHANGE THESE. The chart's defaults are admin/admin and a well-known Fernet
+# key, which is fine on a laptop and unacceptable anywhere else. Generate real
+# values and pass them with --set, or point at existing secrets:
+#
+#   webserverSecretKeySecretName / fernetKeySecretName
+# ------------------------------------------------------------------------------
+webserver:
+  defaultUser:
+    enabled: true
+    username: admin
+    password: CHANGE_ME_BEFORE_ANY_REAL_DEPLOY
+    email: admin@localhost
+    firstName: Admin
+    lastName: User
+  service:
+    type: ClusterIP
+
+# The chart ships its own PostgreSQL for Airflow metadata. That is a SEPARATE
+# database from the SEP registry's postgres on purpose -- Airflow's metadata
+# schema and the registry schema should never share a lifecycle.
+postgresql:
+  enabled: true
+
+logs:
+  persistence:
+    enabled: true
+    size: 5Gi
+    # KubernetesExecutor task pods are ephemeral, so without a shared log volume
+    # the UI cannot show a finished task's log.
+    # storageClassName: <your RWX class>
+
+triggerer:
+  enabled: false
+statsd:
+  enabled: false

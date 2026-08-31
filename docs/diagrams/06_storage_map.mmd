@@ -1,0 +1,28 @@
+%% Where every byte lives
+flowchart LR
+  subgraph HOST["Host - your repo checkout"]
+    H1["services/ingestion/fixtures/<br/>source declarations"]
+    H2["db/init.sql<br/>applied on first Postgres boot only"]
+    H3["dags/<br/>mounted read-only into Airflow"]
+    H4[".env<br/>gitignored secrets"]
+  end
+  subgraph VOL["Docker named volumes - survive 'down', erased by 'down -v'"]
+    V1["raw_data mounted at /app/data/raw"]
+    V2["processed_data mounted at /app/data/processed"]
+    V3["pipeline_logs - JSONL audit files per service"]
+    V4["ai_agents_logs - ai_agents_audit.log"]
+    V5["pgdata - PostgreSQL"]
+    V6["manticore_data - search index"]
+    V7["ollama_cache - 2.2GB of models"]
+    V8["airflow_pg_data, airflow_logs, airflow_plugins"]
+  end
+  subgraph EXT["External - optional"]
+    E1["S3 bucket set by RAW_DATA_S3_BUCKET"]
+  end
+  H1 --> V1
+  V1 --> V2
+  V2 --> V5
+  V2 --> V6
+  V1 -.-> E1
+  H2 --> V5
+  H3 --> V8

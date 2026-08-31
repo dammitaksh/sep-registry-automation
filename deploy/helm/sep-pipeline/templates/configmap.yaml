@@ -1,0 +1,50 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "sep.configMapName" . }}
+  labels:
+    {{- include "sep.labels" . | nindent 4 }}
+data:
+  MANTICORE_URL: "http://{{ include "sep.manticoreHost" . }}:{{ .Values.manticore.httpPort }}"
+  INDEX_NAME: {{ .Values.config.indexName | quote }}
+  MAX_PAGE_SIZE: {{ .Values.config.maxPageSize | quote }}
+
+  # AI enrichment bounds (validation). CPU inference is 30-150s per generation
+  # call, so an unbounded pass over a real ETSI export would turn POST /validate
+  # into an hour-long request.
+  AI_ENRICHMENT_MAX_RECORDS: {{ .Values.config.ai.enrichmentMaxRecords | quote }}
+  AI_DEDUP_MAX_CANDIDATES: {{ .Values.config.ai.dedupMaxCandidates | quote }}
+  AI_DEDUP_THRESHOLD: {{ .Values.config.ai.dedupThreshold | quote }}
+  DRIFT_Z_SCORE: {{ .Values.config.ai.driftZScore | quote }}
+
+  # Ollama. The historical /api suffix is preserved so the value matches what
+  # .env files have always carried; agents/shared/llm.py strips it before
+  # handing the URL to the Python ollama client.
+  OLLAMA_HOST: "http://{{ include "sep.ollamaHost" . }}:{{ .Values.ollama.port }}/api"
+  OLLAMA_GENERATION_MODEL: {{ .Values.config.ollama.generationModel | quote }}
+  OLLAMA_EMBEDDING_MODEL: {{ .Values.config.ollama.embeddingModel | quote }}
+  FALLBACK_TIMEOUT_MS: {{ .Values.config.ollama.fallbackTimeoutMs | quote }}
+
+  # FR-03, optional. Empty bucket = feature off; ingestion writes only to the
+  # raw volume, exactly as it did before S3 archival existed.
+  RAW_DATA_S3_BUCKET: {{ .Values.config.s3.bucket | quote }}
+  RAW_DATA_S3_PREFIX: {{ .Values.config.s3.prefix | quote }}
+  AWS_DEFAULT_REGION: {{ .Values.config.s3.region | quote }}
+---
+{{/*
+db/init.sql, applied by the postgres image on first boot only.
+
+This is a COPY of the repo's db/init.sql, because Helm cannot read files from
+outside the chart directory. The `schema-drift` job in
+.github/workflows/pipeline.yml diffs the two and fails the build if they ever
+disagree — the same guard applied to the four ai_agents.py copies.
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "sep.fullname" . }}-postgres-init
+  labels:
+    {{- include "sep.labels" . | nindent 4 }}
+data:
+  init.sql: |
+{{ .Files.Get "files/init.sql" | indent 4 }}

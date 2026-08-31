@@ -1,0 +1,52 @@
+{{/*
+The shared data zones.
+
+Under Compose these were named volumes mounted into several containers at once,
+which costs nothing. Kubernetes has no equivalent: a volume shared by pods on
+different nodes needs ReadWriteMany, and most default StorageClasses only offer
+ReadWriteOnce. See the warning at the top of values.yaml.
+
+  raw-data        ingestion writes  ->  validation reads
+  processed-data  validation writes ->  indexing reads
+  pipeline-logs   all three append JSONL audit lines
+*/}}
+{{- if .Values.persistence.shared.enabled }}
+{{- range $name, $size := dict "raw-data" $.Values.persistence.shared.rawSize "processed-data" $.Values.persistence.shared.processedSize "pipeline-logs" $.Values.persistence.shared.logsSize }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "sep.fullname" $ }}-{{ $name }}
+  labels:
+    {{- include "sep.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: storage
+spec:
+  accessModes:
+    - {{ $.Values.persistence.shared.accessMode }}
+  {{- if $.Values.persistence.shared.storageClass }}
+  storageClassName: {{ $.Values.persistence.shared.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $size }}
+{{- end }}
+{{- end }}
+---
+{{/* ai-agents is a single replica and writes only its own audit log, so this
+     one genuinely can be ReadWriteOnce. */}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "sep.fullname" . }}-ai-agents-logs
+  labels:
+    {{- include "sep.labels" . | nindent 4 }}
+    app.kubernetes.io/component: storage
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if .Values.persistence.aiAgentsLogs.storageClass }}
+  storageClassName: {{ .Values.persistence.aiAgentsLogs.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.aiAgentsLogs.size }}

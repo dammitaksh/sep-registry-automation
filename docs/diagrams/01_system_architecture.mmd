@@ -1,0 +1,55 @@
+%% SEP Registry Pipeline - system architecture (as built, 2026-08-30)
+flowchart TB
+  subgraph SRC["SOURCES (files on disk today, no live connectors)"]
+    F1["services/ingestion/fixtures/*.json<br/>6 JSON declarations"]
+    F2["services/ingestion/fixtures/etsi_csv/*.csv<br/>real ETSI ISLD-export layout"]
+  end
+
+  subgraph ETL["DATA ENGINEERING LAYER (FastAPI services)"]
+    ING["ingestion :8001<br/>POST /ingest"]
+    VAL["validation :8002<br/>POST /validate"]
+    IDX["indexing :8003<br/>POST /index"]
+  end
+
+  subgraph STORE["STORAGE"]
+    RAW[("raw_data volume<br/>/app/data/raw/*.json")]
+    PROC[("processed_data volume<br/>/app/data/processed/*.json")]
+    PG[("PostgreSQL 15<br/>sep_records / audit_log / pipeline_runs")]
+    MAN[("Manticore 6.3<br/>index: sep_records")]
+    S3[("AWS S3 optional<br/>raw/run_id/*.json")]
+  end
+
+  subgraph AI["AI AGENT LAYER (optional, best-effort)"]
+    AGT["ai-agents :8004<br/>9 LangChain agents"]
+    OLL["ollama :11434<br/>qwen2.5:3b + nomic-embed-text"]
+  end
+
+  subgraph SERVE["SERVING"]
+    API["api :8000<br/>read-only REST, X-API-Key"]
+  end
+
+  subgraph ORCH["ORCHESTRATION"]
+    AF["Airflow 2.7.3 :8081<br/>DAG sep_pipeline_orchestration<br/>daily 02:00 UTC"]
+  end
+
+  F1 --> ING
+  F2 --> ING
+  ING --> RAW
+  ING -.optional.-> S3
+  RAW --> VAL
+  VAL --> PROC
+  VAL --> PG
+  PROC --> IDX
+  IDX --> MAN
+  PG --> API
+  MAN --> API
+
+  ING -.drift check.-> AGT
+  VAL -.gap fill + dedup advice.-> AGT
+  IDX -.index rationale.-> AGT
+  API -.re-rank.-> AGT
+  AGT --> OLL
+
+  AF ==>|HTTP POST| ING
+  AF ==>|HTTP POST| VAL
+  AF ==>|HTTP POST| IDX

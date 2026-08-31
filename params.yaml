@@ -1,0 +1,31 @@
+# ==============================================================================
+# DVC pipeline parameters (dvc.yaml reads these).
+#
+# Changing any value here invalidates the stages that declare it under `params:`
+# and makes `dvc repro` re-run them -- which is the point: a dataset produced
+# with ai=true is not the same dataset as one produced with ai=false, and DVC
+# should treat them as different versions rather than silently reusing a cache
+# entry.
+# ==============================================================================
+
+pipeline:
+  # false  -> fast, fully deterministic run (~5s). This is the DEFAULT because a
+  #           versioned dataset should be reproducible, and the AI pass is not:
+  #           qwen2.5:3b is an unpinned tag and generation is not reproducible
+  #           even at temperature=0.
+  # true   -> full AI enrichment. Measured at 275s for 11 records on CPU. Use it
+  #           deliberately, and expect the resulting dataset version to be a
+  #           snapshot of one particular model run, not something re-derivable.
+  ai: false
+
+  # The stage endpoints, as reachable FROM THE HOST (DVC runs on the host, not
+  # inside the compose network). Ports match docker-compose.yml.
+  ingestion_url: http://localhost:8001
+  validation_url: http://localhost:8002
+  indexing_url: http://localhost:8003
+
+  # Per-stage HTTP ceiling in seconds. `validate` is the slow one: with ai=true
+  # it runs four enrichment agents per record.
+  ingest_timeout: 600
+  validate_timeout: 2400
+  index_timeout: 900

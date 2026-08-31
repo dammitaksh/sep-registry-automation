@@ -1,0 +1,33 @@
+%% 9 agents in 3 layers, and the single degradation contract they share
+flowchart LR
+  subgraph L1["LAYER 1 - AI_Enrichment (called by validation)"]
+    A1["/enrichment/classification<br/>fills technology_generation"]
+    A2["/enrichment/metadata-tagging<br/>fills release_version"]
+    A3["/enrichment/over-declaration<br/>advisory suspicion"]
+    A4["/enrichment/deduplication<br/>cosine similarity on embeddings"]
+  end
+  subgraph L2["LAYER 2 - AI_DevOps"]
+    B1["/devops/data-drift<br/>called by ingestion"]
+    B2["/devops/smart-triggers<br/>called by indexing"]
+    B3["/devops/failure-analysis<br/>called by indexing on error"]
+  end
+  subgraph L3["LAYER 3 - AI_Search (called by api)"]
+    C1["/search/semantic-search<br/>re-ranks Manticore shortlist"]
+    C2["/search/smart-ranking<br/>composite score + rationale"]
+  end
+
+  GATE["agents/shared/llm.py<br/>execute_with_fallback<br/>races chain against FALLBACK_TIMEOUT_MS"]
+  OK["model output<br/>fallback_used = false"]
+  FB["deterministic fallback<br/>fallback_used = true<br/>still HTTP 200 + audit line"]
+
+  A1 --> GATE
+  A2 --> GATE
+  A3 --> GATE
+  A4 --> GATE
+  B1 --> GATE
+  B2 --> GATE
+  B3 --> GATE
+  C1 --> GATE
+  C2 --> GATE
+  GATE -->|success| OK
+  GATE -->|timeout, refused, bad schema| FB

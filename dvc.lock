@@ -1,0 +1,82 @@
+schema: '2.0'
+stages:
+  ingest:
+    cmd: python scripts/run_stage.py ingest
+    deps:
+    - path: scripts/run_stage.py
+      hash: md5
+      md5: 8b64323038bc63cde34a205b81ba3b04
+      size: 7871
+    - path: services/ingestion/fixtures
+      hash: md5
+      md5: 34d28c64a41d4f066156c60b6d552489.dir
+      size: 7668
+      nfiles: 2
+    params:
+      params.yaml:
+        pipeline.ai: false
+        pipeline.ingest_timeout: 600
+        pipeline.ingestion_url: http://localhost:8001
+    outs:
+    - path: data/raw
+      hash: md5
+      md5: 38d84e621e04a36f3003ac8499fd9aa7.dir
+      size: 10560
+      nfiles: 11
+    - path: metrics/ingest.json
+      hash: md5
+      md5: bbf29453e4c50de4e657743b5c7d279c
+      size: 147
+  validate:
+    cmd: python scripts/run_stage.py validate
+    deps:
+    - path: data/raw
+      hash: md5
+      md5: 38d84e621e04a36f3003ac8499fd9aa7.dir
+      size: 10560
+      nfiles: 11
+    - path: docs/data_schema.md
+      hash: md5
+      md5: 2640bd03f982d45883f8f31eca39bb97
+      size: 8660
+    - path: scripts/run_stage.py
+      hash: md5
+      md5: 8b64323038bc63cde34a205b81ba3b04
+      size: 7871
+    params:
+      params.yaml:
+        pipeline.ai: false
+        pipeline.validate_timeout: 2400
+        pipeline.validation_url: http://localhost:8002
+    outs:
+    - path: data/processed
+      hash: md5
+      md5: a2d1428a2a53c49a471a304e2f83fbed.dir
+      size: 9377
+      nfiles: 8
+    - path: metrics/validate.json
+      hash: md5
+      md5: 75b439939fc7d82fd4de6295df0c8df3
+      size: 214
+  index:
+    cmd: python scripts/run_stage.py index
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: a2d1428a2a53c49a471a304e2f83fbed.dir
+      size: 9377
+      nfiles: 8
+    - path: scripts/run_stage.py
+      hash: md5
+      md5: 8b64323038bc63cde34a205b81ba3b04
+      size: 7871
+    params:
+      params.yaml:
+        pipeline.ai: false
+        pipeline.index_timeout: 900
+        pipeline.indexing_url: http://localhost:8003
+    outs:
+    - path: metrics/index.json
+      hash: md5
+      md5: 313105c8814c391a0314f5e41ce049f1
+      size: 111

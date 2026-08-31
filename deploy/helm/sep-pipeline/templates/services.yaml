@@ -1,0 +1,206 @@
+{{/*
+One Deployment + one Service per entry in .Values.services.
+
+A single loop rather than five near-identical files: the five FastAPI services
+differ only in port, mounts, extra env, and which backends they wait for, and
+every one of those is data in values.yaml. Anything that has to differ
+structurally (the api service's auth, ai-agents' model wait) is expressed as a
+flag on the entry, not as a fork of the template.
+*/}}
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sep.fullname" $ }}-{{ $name }}
+  labels:
+    {{- include "sep.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  {{- if eq $name "api" }}
+  type: {{ $.Values.service.api.type }}
+  {{- else }}
+  # ClusterIP only, deliberately. The pipeline control-plane endpoints have NO
+  # authentication -- anyone who can reach :8001 can trigger an ingest. Not
+  # exposing them is the Kubernetes equivalent of not publishing those ports to
+  # the host under Compose.
+  type: ClusterIP
+  {{- end }}
+  ports:
+    - port: {{ $svc.port }}
+      targetPort: http
+      name: http
+  selector:
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+    app.kubernetes.io/component: {{ $name }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sep.fullname" $ }}-{{ $name }}
+  labels:
+    {{- include "sep.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  replicas: {{ $svc.replicas }}
+  {{- if $svc.mounts }}
+  strategy:
+    # Recreate, not RollingUpdate: these pods hold a shared ReadWriteMany volume
+    # and a rolling update would briefly run two writers against the same data
+    # zone. api has no mounts and keeps the default rolling update, which is why
+    # it is the only service safe to scale.
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+      app.kubernetes.io/component: {{ $name }}
+  template:
+    metadata:
+      labels:
+        {{- include "sep.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $name }}
+      annotations:
+        # Roll pods when config or credentials change; without this a
+        # `helm upgrade` that only edits the ConfigMap leaves the old values
+        # live in the running pods.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
+        {{- with $.Values.podAnnotations }}{{ toYaml . | nindent 8 }}{{- end }}
+    spec:
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        # Matches the Dockerfiles: every service image creates appuser as UID
+        # 1000 / GID 999 and pre-chowns /app/data so the mounted volumes stay
+        # writable by a non-root process.
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 999
+      {{- if $svc.waitFor }}
+      initContainers:
+        {{- range $dep := $svc.waitFor }}
+        {{- include "sep.waitContainer" (dict "ctx" $ "dep" $dep) | nindent 8 }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: "{{ $.Values.image.repository }}/sep-{{ $name }}:{{ include "sep.imageTag" $ }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.port }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "sep.configMapName" $ }}
+          env:
+            - name: PORT
+              value: {{ $svc.port | quote }}
+            {{- include "sep.commonEnv" $ | nindent 12 }}
+            {{- if $svc.needsDatabase }}
+            {{- include "sep.dbEnv" $ | nindent 12 }}
+            {{- end }}
+            {{- if $svc.needsApiKey }}
+            # NFR-07. services/api fails closed (503) when this is unset rather
+            # than serving the registry unauthenticated.
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sep.secretName" $ }}
+                  key: API_KEY
+            {{- end }}
+            {{- if eq $name "ingestion" }}
+            # FR-03, optional. Blank credentials = archival off; ingestion
+            # swallows and audits any S3 error, so a bad key never fails a run.
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: {name: {{ include "sep.secretName" $ }}, key: AWS_ACCESS_KEY_ID}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: {name: {{ include "sep.secretName" $ }}, key: AWS_SECRET_ACCESS_KEY}
+            {{- end }}
+            {{- range $k, $v := $svc.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          {{- if eq $name "ai-agents" }}
+          # ai-agents runs an Ollama smoke test at boot and exits(1) if a
+          # required model is missing. A generous startupProbe keeps the
+          # liveness probe from killing it while that check runs on a cold
+          # cluster.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          {{- end }}
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+          {{- if $svc.mounts }}
+          volumeMounts:
+            {{- range $m := $svc.mounts }}
+            - name: {{ $m.claim }}
+              mountPath: {{ $m.path }}
+            {{- end }}
+            {{- if eq $name "validation" }}
+            # validation reports schema readability in /health and reads the
+            # canonical schema from disk, exactly as the ./docs:ro mount does
+            # under Compose.
+            - name: schema
+              mountPath: /app/docs
+              readOnly: true
+            {{- end }}
+          {{- end }}
+      {{- if $svc.mounts }}
+      volumes:
+        {{- range $m := $svc.mounts }}
+        - name: {{ $m.claim }}
+          persistentVolumeClaim:
+            claimName: {{ include "sep.fullname" $ }}-{{ $m.claim }}
+        {{- end }}
+        {{- if eq $name "validation" }}
+        - name: schema
+          configMap:
+            name: {{ include "sep.fullname" $ }}-schema
+        {{- end }}
+      {{- end }}
+{{- end }}
+{{- end }}
+---
+{{/* The canonical schema doc, mounted read-only into validation. */}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "sep.fullname" . }}-schema
+  labels:
+    {{- include "sep.labels" . | nindent 4 }}
+data:
+  data_schema.md: |
+{{ .Files.Get "files/data_schema.md" | indent 4 }}

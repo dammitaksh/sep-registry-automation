@@ -1,4 +1,5 @@
 [core]
     remote = storage
 ['remote "storage"']
-    url = s3://your-bucket/path
+    url = s3://sep-pipeline-raw-1102/dvc
+    region = ap-south-1

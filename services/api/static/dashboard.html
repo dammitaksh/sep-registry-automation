@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEP Registry — Dashboard</title>
+<!--
+  SEP Registry dashboard.
+
+  Served by services/api at GET /ui. Deliberately a single self-contained file
+  with no build step, no npm, and no CDN: the whole stack is offline-capable and
+  a dashboard that needs the internet to render would break that. Charts are
+  hand-rolled CSS bars rather than a charting library for the same reason.
+
+  It only ever calls this service's own read-only routes:
+    GET /stats  GET /records  GET /records/{id}  GET /search  GET /health
+
+  The API key lives in localStorage and is sent as X-API-Key on every data
+  request. It is never put in a URL or query string.
+
+  NOTHING on this page is mocked. Every number rendered came from the API in
+  this browser session; a failed request shows an error, never a placeholder.
+-->
+<style>
+  :root {
+    --bg: #f4f6fa; --panel: #ffffff; --ink: #16202e; --muted: #64748b;
+    --line: #dde3ec; --navy: #0d2f5e; --navy2: #16406f; --accent: #2563eb;
+    --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --chip: #eef2f9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.5 "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
+  a { color: var(--accent); }
+  code, .mono { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 12px; }
+
+  header { background: var(--navy); color: #fff; padding: 12px 20px;
+           display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  header .sub { color: #a9c2e4; font-size: 12px; }
+  header .spacer { flex: 1; }
+  .pill { background: rgba(255,255,255,.14); border-radius: 20px; padding: 3px 11px;
+          font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; display: inline-block; }
+  .dot.on { background: #4ade80; } .dot.off { background: #f87171; } .dot.idle { background: #fbbf24; }
+
+  nav { background: var(--panel); border-bottom: 1px solid var(--line); padding: 0 20px;
+        display: flex; gap: 2px; overflow-x: auto; }
+  nav button { background: none; border: none; border-bottom: 3px solid transparent;
+               padding: 12px 16px; font-size: 13.5px; color: var(--muted); cursor: pointer;
+               white-space: nowrap; font-weight: 500; }
+  nav button:hover { color: var(--navy2); }
+  nav button.active { color: var(--navy); border-bottom-color: var(--navy); font-weight: 650; }
+
+  main { padding: 20px; max-width: 1400px; margin: 0 auto; }
+  .tab { display: none; } .tab.active { display: block; }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+           padding: 16px 18px; margin-bottom: 16px; }
+  .panel h2 { font-size: 14px; margin: 0 0 12px; color: var(--navy);
+              text-transform: uppercase; letter-spacing: .6px; font-weight: 700; }
+  .panel h2 .note { text-transform: none; letter-spacing: 0; font-weight: 400;
+                    color: var(--muted); font-size: 12px; margin-left: 8px; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .kpi .v { font-size: 28px; font-weight: 700; color: var(--navy); line-height: 1.1; }
+  .kpi .l { font-size: 11.5px; color: var(--muted); text-transform: uppercase;
+            letter-spacing: .5px; margin-top: 4px; }
+  .kpi.flag .v { color: var(--warn); }
+
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+
+  .bars { display: flex; flex-direction: column; gap: 9px; }
+  .bar-row { display: grid; grid-template-columns: 130px 1fr 44px; align-items: center; gap: 10px; }
+  .bar-row .name { font-size: 12.5px; color: var(--ink); overflow: hidden;
+                   text-overflow: ellipsis; white-space: nowrap; }
+  /* display:block on both is load-bearing, not cosmetic. These are spans; an
+     inline box ignores height, so the fill collapsed to zero and every bar
+     rendered as an empty track. */
+  .bar-track { display: block; background: var(--chip); border-radius: 5px;
+               height: 20px; overflow: hidden; }
+  .bar-fill { display: block; height: 100%; border-radius: 5px; background: var(--navy2);
+              min-width: 2px; transition: width .3s ease; }
+  .bar-fill.g5G { background: #1d4ed8; } .bar-fill.g4G { background: #0891b2; }
+  .bar-fill.g3G { background: #0d9488; } .bar-fill.g2G { background: #65a30d; }
+  .bar-fill.gUnclassified { background: #94a3b8; }
+  .bar-row .n { text-align: right; font-weight: 650; font-size: 13px; color: var(--navy); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; background: #f7f9fc; color: var(--navy); font-weight: 650;
+       padding: 8px 9px; border-bottom: 2px solid var(--line); position: sticky; top: 0; }
+  td { padding: 7px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:hover td { background: #f9fbff; }
+  .scroll { overflow: auto; max-height: 560px; border: 1px solid var(--line); border-radius: 8px; }
+
+  .tag { display: inline-block; font-size: 10.5px; padding: 1px 7px; border-radius: 10px;
+         font-weight: 650; letter-spacing: .2px; }
+  .t-5G { background:#dbeafe; color:#1d4ed8; } .t-4G { background:#cffafe; color:#0e7490; }
+  .t-3G { background:#ccfbf1; color:#0f766e; } .t-2G { background:#ecfccb; color:#4d7c0f; }
+  .t-none { background:#f1f5f9; color:#64748b; }
+  .t-ok { background:#dcfce7; color:#15803d; } .t-bad { background:#fee2e2; color:#b91c1c; }
+  .t-warn { background:#fef3c7; color:#b45309; } .t-info { background:#e0e7ff; color:#4338ca; }
+
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 14px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  input, select { padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px;
+                  font-size: 13px; background: #fff; color: var(--ink); font-family: inherit; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  button.act { background: var(--navy); color: #fff; border: none; border-radius: 6px;
+               padding: 8px 15px; font-size: 13px; cursor: pointer; font-weight: 550; }
+  button.act:hover { background: var(--navy2); }
+  button.act.ghost { background: #fff; color: var(--navy); border: 1px solid var(--line); }
+  button.act:disabled { opacity: .5; cursor: not-allowed; }
+
+  .msg { padding: 10px 13px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; }
+  .msg.err { background: #fef2f2; border-left: 4px solid var(--bad); color: #7f1d1d; }
+  .msg.info { background: #eff6ff; border-left: 4px solid var(--accent); color: #1e3a8a; }
+  .msg.warnbox { background: #fffbeb; border-left: 4px solid var(--warn); color: #78350f; }
+  .empty { color: var(--muted); font-size: 13px; padding: 22px; text-align: center; }
+
+  /* ---- API key gate ---- */
+  #gate { position: fixed; inset: 0; background: rgba(13,47,94,.55); display: none;
+          align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+  #gate.show { display: flex; }
+  #gate .box { background: #fff; border-radius: 12px; padding: 26px 28px; max-width: 480px; width: 100%;
+               box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+  #gate h3 { margin: 0 0 6px; color: var(--navy); font-size: 17px; }
+  #gate p { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  #gate input { width: 100%; margin-bottom: 12px; }
+
+  /* ---- agent workflow map ---- */
+  .flowstrip { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; margin-bottom: 18px; }
+  .stage { flex: 1; min-width: 150px; background: #fff; border: 2px solid var(--navy2);
+           border-radius: 8px; padding: 10px 12px; position: relative; }
+  .stage h4 { margin: 0 0 3px; font-size: 13px; color: var(--navy); }
+  .stage .p { font-size: 11px; color: var(--muted); }
+  .arrow { display: flex; align-items: center; justify-content: center; padding: 0 8px;
+           color: var(--navy2); font-size: 20px; font-weight: 700; }
+  .layer { margin-bottom: 16px; }
+  .layer > .hd { font-size: 12px; font-weight: 700; color: #fff; background: var(--navy2);
+                 display: inline-block; padding: 3px 12px; border-radius: 6px 6px 0 0; }
+  .layer .body { border: 1px solid var(--navy2); border-radius: 0 8px 8px 8px; padding: 12px;
+                 display: grid; grid-template-columns: repeat(auto-fit, minmax(250px,1fr)); gap: 10px; }
+  .agent { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #fbfcfe; }
+  .agent .n { font-weight: 650; font-size: 12.5px; color: var(--navy); margin-bottom: 3px; }
+  .agent .d { font-size: 11.5px; color: var(--muted); margin-bottom: 7px; }
+  .agent .meta { display: flex; gap: 5px; flex-wrap: wrap; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted);
+            margin-top: 10px; }
+  footer { padding: 14px 20px; color: var(--muted); font-size: 11.5px; text-align: center; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SEP Registry</h1>
+  <span class="sub" id="ver">&mdash;</span>
+  <span class="spacer"></span>
+  <span class="pill"><span class="dot" id="d-db"></span> Postgres</span>
+  <span class="pill"><span class="dot" id="d-mc"></span> Manticore</span>
+  <span class="pill"><span class="dot" id="d-ai"></span> AI agents</span>
+  <button class="act ghost" id="refresh">Refresh</button>
+  <button class="act ghost" id="rekey">API key</button>
+</header>
+
+<nav>
+  <button data-tab="overview" class="active">Overview</button>
+  <button data-tab="records">Records</button>
+  <button data-tab="search">Search</button>
+  <button data-tab="runs">Pipeline runs</button>
+  <button data-tab="agents">Agent workflows</button>
+</nav>
+
+<main>
+  <div id="banner"></div>
+
+  <!-- ============================ OVERVIEW ============================ -->
+  <section class="tab active" id="tab-overview">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="panel">
+        <h2>Technology generation <span class="note">derived from the spec series &mdash; never supplied by the source</span></h2>
+        <div class="bars" id="c-gen"></div>
+      </div>
+      <div class="panel">
+        <h2>Licensing terms</h2>
+        <div class="bars" id="c-lic"></div>
+      </div>
+      <div class="panel">
+        <h2>Top declarants</h2>
+        <div class="bars" id="c-co"></div>
+      </div>
+      <div class="panel">
+        <h2>Record status</h2>
+        <div class="bars" id="c-st"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ RECORDS ============================ -->
+  <section class="tab" id="tab-records">
+    <div class="panel">
+      <h2>Registry explorer <span class="note">FR-16 filters &middot; FR-17 sort &middot; FR-23 pagination</span></h2>
+      <div class="controls">
+        <div class="field"><label>Company</label><input id="f-company" placeholder="partial match"></div>
+        <div class="field"><label>Technology</label>
+          <select id="f-tech"><option value="">any</option><option>2G</option><option>3G</option><option>4G</option><option>5G</option></select></div>
+        <div class="field"><label>Standard</label><input id="f-standard" placeholder="3GPP" size="8"></div>
+        <div class="field"><label>Release</label><input id="f-release" placeholder="Release 17" size="10"></div>
+        <div class="field"><label>Status</label>
+          <select id="f-status"><option value="">any</option><option>active</option><option>withdrawn</option><option>superseded</option></select></div>
+        <div class="field"><label>Sort</label>
+          <select id="f-sort">
+            <option value="declaration_date">declaration date</option>
+            <option value="family_size">patent family size</option>
+            <option value="patent_number">patent number</option>
+            <option value="declarant_company">declarant</option>
+          </select></div>
+        <div class="field"><label>Dir</label>
+          <select id="f-dir"><option value="desc">desc</option><option value="asc">asc</option></select></div>
+        <div class="field"><label>Per page</label>
+          <select id="f-limit"><option>20</option><option>50</option><option>100</option></select></div>
+        <button class="act" id="apply">Apply</button>
+        <button class="act ghost" id="clear">Clear</button>
+      </div>
+      <div id="rec-msg"></div>
+      <div class="scroll"><table id="rec-table"><thead></thead><tbody></tbody></table></div>
+      <div class="controls" style="margin:12px 0 0">
+        <button class="act ghost" id="prev">&larr; Prev</button>
+        <button class="act ghost" id="next">Next &rarr;</button>
+        <span id="pageinfo" style="color:var(--muted);font-size:12.5px;align-self:center"></span>
+      </div>
+    </div>
+    <div class="panel" id="detail-panel" style="display:none">
+      <h2>Record detail</h2>
+      <div id="detail"></div>
+    </div>
+  </section>
+
+  <!-- ============================ SEARCH ============================ -->
+  <section class="tab" id="tab-search">
+    <div class="panel">
+      <h2>Full-text search <span class="note">FR-22 &middot; BM25 relevance, straight from Manticore</span></h2>
+      <div class="controls">
+        <div class="field" style="flex:1;min-width:260px"><label>Query</label>
+          <input id="q" placeholder="e.g. 5G handover" style="width:100%"></div>
+        <div class="field"><label>Limit</label>
+          <select id="q-limit"><option>10</option><option>25</option><option>50</option></select></div>
+        <button class="act" id="go">Search</button>
+      </div>
+      <div class="msg warnbox" style="margin-bottom:12px">
+        Semantic search (<code>/search/semantic</code>) is intentionally not wired to a button here.
+        It costs an LLM call of 30&ndash;150s on CPU, which is not a click-and-wait interaction.
+        The fast BM25 path is what this box uses.
+      </div>
+      <div id="q-msg"></div>
+      <div class="scroll"><table id="q-table"><thead></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- ============================ RUNS ============================ -->
+  <section class="tab" id="tab-runs">
+    <div class="panel">
+      <h2>Pipeline run ledger <span class="note">FR-04 &middot; every execution, from the pipeline_runs table</span></h2>
+      <div class="scroll"><table id="run-table"><thead></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- ============================ AGENTS ============================ -->
+  <section class="tab" id="tab-agents">
+    <div class="panel">
+      <h2>Pipeline &amp; agent topology <span class="note">which agent hangs off which stage, and when it actually fires</span></h2>
+      <div class="flowstrip">
+        <div class="stage"><h4>ingestion</h4><div class="p">:8001 POST /ingest</div>
+          <div style="margin-top:6px"><span class="tag t-info">data-drift</span></div></div>
+        <div class="arrow">&rarr;</div>
+        <div class="stage"><h4>validation</h4><div class="p">:8002 POST /validate</div>
+          <div style="margin-top:6px"><span class="tag t-info">4 enrichment agents</span></div></div>
+        <div class="arrow">&rarr;</div>
+        <div class="stage"><h4>indexing</h4><div class="p">:8003 POST /index</div>
+          <div style="margin-top:6px"><span class="tag t-info">smart-triggers</span> <span class="tag t-info">failure-analysis</span></div></div>
+        <div class="arrow">&rarr;</div>
+        <div class="stage"><h4>api</h4><div class="p">:8000 GET /search/semantic</div>
+          <div style="margin-top:6px"><span class="tag t-info">2 search agents</span></div></div>
+      </div>
+      <div class="msg info">
+        <strong>Two rules the whole layer obeys, both pinned by tests.</strong>
+        <em>The agents advise, they do not decide</em> &mdash; they fill fields the deterministic rules
+        left empty, and never overwrite a derived value, drop a record, set the over-declaration flag,
+        or steer an index run. <em>The layer is optional</em> &mdash; every stage probes it once per run
+        and skips its AI pass if absent, behaving exactly as it did before the layer existed.
+      </div>
+      <div id="ai-status"></div>
+    </div>
+
+    <div class="layer">
+      <div class="hd">LAYER 1 &mdash; AI_Enrichment &nbsp;&middot;&nbsp; called by validation</div>
+      <div class="body">
+        <div class="agent"><div class="n">/enrichment/classification</div>
+          <div class="d">Picks technology generation from a strict enum. Writes only when the series&rarr;generation rule found nothing.</div>
+          <div class="meta"><span class="tag t-warn">CONDITIONAL</span><span class="tag t-none">gap-fill write</span></div></div>
+        <div class="agent"><div class="n">/enrichment/metadata-tagging</div>
+          <div class="d">Extracts release version from free text. Its patent_family_id output is deliberately discarded &mdash; that column is an EPO foreign key an LLM cannot know.</div>
+          <div class="meta"><span class="tag t-warn">CONDITIONAL</span><span class="tag t-none">partially discarded</span></div></div>
+        <div class="agent"><div class="n">/enrichment/over-declaration</div>
+          <div class="d">Second opinion on essentiality from claim language. Recorded in the run summary and audit log; never sets the flag.</div>
+          <div class="meta"><span class="tag t-warn">CONDITIONAL</span><span class="tag t-info">advisory only</span></div></div>
+        <div class="agent"><div class="n">/enrichment/deduplication</div>
+          <div class="d">The only agent that never calls the chat model &mdash; embeddings + cosine similarity. Reproducible: same records in, same scores out.</div>
+          <div class="meta"><span class="tag t-ok">FIRES EVERY RUN</span><span class="tag t-info">advisory only</span></div></div>
+      </div>
+    </div>
+
+    <div class="layer">
+      <div class="hd">LAYER 2 &mdash; AI_DevOps</div>
+      <div class="body">
+        <div class="agent"><div class="n">/devops/data-drift</div>
+          <div class="d">Interprets batch statistics against a rolling baseline. Self-skips until at least two prior successful ingest runs exist &mdash; before that a "baseline" is just the current batch restated.</div>
+          <div class="meta"><span class="tag t-warn">CONDITIONAL</span><span class="tag t-info">advisory only</span></div></div>
+        <div class="agent"><div class="n">/devops/smart-triggers</div>
+          <div class="d">Recommends full reindex / incremental / skip. The answer is recorded and then <strong>deliberately ignored</strong> &mdash; honouring it would let a 3B model TRUNCATE the live index.</div>
+          <div class="meta"><span class="tag t-ok">FIRES EVERY RUN</span><span class="tag t-bad">answer discarded</span></div></div>
+        <div class="agent"><div class="n">/devops/failure-analysis</div>
+          <div class="d">Plain-language root cause plus which stage to re-run. requires_human_confirmation is pinned true on every path, model output included.</div>
+          <div class="meta"><span class="tag t-bad">DORMANT &mdash; on error only</span></div></div>
+      </div>
+    </div>
+
+    <div class="layer">
+      <div class="hd">LAYER 3 &mdash; AI_Search &nbsp;&middot;&nbsp; called by api</div>
+      <div class="body">
+        <div class="agent"><div class="n">/search/semantic-search</div>
+          <div class="d">Embeds the query, then re-ranks the Manticore shortlist. Retrieval is always Manticore's &mdash; the LLM never sees or scores the full index, and returned ids are checked against the shortlist actually sent.</div>
+          <div class="meta"><span class="tag t-warn">/search/semantic only</span></div></div>
+        <div class="agent"><div class="n">/search/smart-ranking</div>
+          <div class="d">Composite score from similarity, recency, essentiality, with an explanation. Its fallback is the same weighted formula computed deterministically &mdash; losing the LLM costs the explanation, not the ranking.</div>
+          <div class="meta"><span class="tag t-bad">DORMANT &mdash; rank=true only</span></div></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Reading the badges</h2>
+      <div class="legend">
+        <span><span class="tag t-ok">FIRES EVERY RUN</span> called on every execution of its stage</span>
+        <span><span class="tag t-warn">CONDITIONAL</span> only when a precondition holds</span>
+        <span><span class="tag t-bad">DORMANT</span> never fires in a normal green run</span>
+        <span><span class="tag t-info">advisory only</span> recorded, never acted on</span>
+      </div>
+      <p style="font-size:12.5px;color:var(--muted);margin-top:12px">
+        Of the nine agents, four are conditional, two are dormant in a routine successful run, and one
+        has its answer discarded by design. "Nine agents" describes what is built, not what executes on
+        any given run &mdash; this map exists so that distinction is visible rather than buried in code.
+      </p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  SEP Registry dashboard &middot; served by <code>services/api</code> at <code>GET /ui</code> &middot;
+  read-only &mdash; no route on this service can modify a record
+</footer>
+
+<!-- ============================ API KEY GATE ============================ -->
+<div id="gate">
+  <div class="box">
+    <h3>API key required</h3>
+    <p>Every data route on this service requires an <code>X-API-Key</code> header (NFR-07).
+       The key is stored in this browser's localStorage and sent as a header &mdash; never in a URL.
+       Find it in the <code>API_KEY</code> line of your <code>.env</code>.</p>
+    <input type="password" id="keyin" placeholder="paste API key" autocomplete="off">
+    <div id="gate-msg"></div>
+    <button class="act" id="savekey" style="width:100%">Connect</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+const KEY_STORE = "sep.apiKey";
+let apiKey = localStorage.getItem(KEY_STORE) || "";
+let offset = 0, total = 0;
+
+const $  = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c =>
+  ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+
+/* Every request goes through here so the key is attached in exactly one place
+   and a 401 always lands the operator back at the gate. */
+async function api(path, params) {
+  const url = new URL(path, window.location.origin);
+  Object.entries(params || {}).forEach(([k, v]) => {
+    if (v !== "" && v !== null && v !== undefined) url.searchParams.set(k, v);
+  });
+  const res = await fetch(url, { headers: { "X-API-Key": apiKey } });
+  if (res.status === 401) { openGate("That key was rejected (HTTP 401)."); throw new Error("unauthorised"); }
+  if (res.status === 503) throw new Error("Service unavailable (503) — is API_KEY configured, and are Postgres and Manticore up?");
+  if (!res.ok) throw new Error("HTTP " + res.status + " — " + (await res.text()).slice(0, 300));
+  return res.json();
+}
+
+function openGate(msg) {
+  $("#gate").classList.add("show");
+  $("#gate-msg").innerHTML = msg ? `<div class="msg err">${esc(msg)}</div>` : "";
+  $("#keyin").focus();
+}
+function banner(html) { $("#banner").innerHTML = html || ""; }
+
+/* ------------------------------- charts ------------------------------- */
+function bars(el, rows, cls) {
+  const node = $(el);
+  if (!rows || !rows.length) { node.innerHTML = '<div class="empty">No data.</div>'; return; }
+  const max = Math.max(...rows.map(r => Number(r.count) || 0)) || 1;
+  node.innerHTML = rows.map(r => {
+    const key = String(r.key ?? "—");
+    const n = Number(r.count) || 0;
+    const extra = cls ? " g" + key.replace(/[^A-Za-z0-9]/g, "") : "";
+    return `<div class="bar-row">
+      <span class="name" title="${esc(key)}">${esc(key)}</span>
+      <span class="bar-track"><span class="bar-fill${extra}" style="width:${(n / max * 100).toFixed(1)}%"></span></span>
+      <span class="n">${n}</span></div>`;
+  }).join("");
+}
+
+const genTag = (g) => g ? `<span class="tag t-${esc(g)}">${esc(g)}</span>` : '<span class="tag t-none">—</span>';
+
+/* ------------------------------- overview ------------------------------ */
+async function loadOverview() {
+  const s = await api("/stats");
+  const t = s.totals || {};
+
+  $("#ver").textContent = "v" + (s.pipeline_version || "?") +
+    " · updated " + (s.generated_at || "").replace("T", " ").slice(0, 19) + "Z";
+
+  $("#kpis").innerHTML = [
+    ["records", t.records, "Records in registry", ""],
+    ["indexed", (s.index || {}).documents ?? "—", "Documents indexed", ""],
+    ["over", t.overdeclarations, "Over-declarations", "flag"],
+    ["co", t.companies, "Declarant companies", ""],
+    ["spec", t.specifications, "Specifications", ""],
+    ["ai", t.ai_enriched, "AI-enriched records", ""],
+    ["aud", s.audit_entries, "Audit log entries", ""],
+  ].map(([id, v, l, c]) =>
+    `<div class="kpi ${c}"><div class="v">${esc(v ?? "—")}</div><div class="l">${esc(l)}</div></div>`
+  ).join("");
+
+  bars("#c-gen", s.by_generation, true);
+  bars("#c-lic", s.by_licensing);
+  bars("#c-co",  s.by_company);
+  bars("#c-st",  s.by_status);
+
+  /* header status dots — reported, never inferred */
+  const h = await fetch("/health").then(r => r.json()).catch(() => ({}));
+  const set = (sel, ok) => { $(sel).className = "dot " + (ok === null ? "idle" : ok ? "on" : "off"); };
+  set("#d-db", (h.database || "").startsWith("reachable"));
+  set("#d-mc", (h.manticore || "").startsWith("reachable"));
+  const ai = s.ai || {};
+  set("#d-ai", !ai.enabled ? null : !!ai.reachable);
+
+  $("#ai-status").innerHTML = !ai.enabled
+    ? `<div class="msg warnbox"><strong>AI layer disabled</strong> (<code>AI_AGENTS_ENABLED=false</code>).
+        Every stage is running its deterministic path only — which is a supported mode, not a fault.</div>`
+    : ai.reachable
+      ? `<div class="msg info"><strong>AI layer reachable</strong> at <code>${esc(ai.url)}</code>.
+          Agents below fire according to their badges.</div>`
+      : `<div class="msg warnbox"><strong>AI layer enabled but not reachable</strong> at <code>${esc(ai.url)}</code>.
+          Every stage will skip its AI pass after a single probe timeout and complete normally.</div>`;
+
+  renderRuns(s.recent_runs || []);
+}
+
+/* ------------------------------- records ------------------------------- */
+const REC_COLS = [
+  ["declaration_id", "Declaration"], ["patent_number", "Patent"],
+  ["declarant_company", "Declarant"], ["specification_number", "Spec"],
+  ["technology_generation", "Gen"], ["release_version", "Release"],
+  ["licensing_terms", "Licensing"], ["is_overdeclaration", "Over-decl."],
+  ["declaration_date", "Declared"], ["normalization_status", "Norm."],
+];
+
+async function loadRecords() {
+  $("#rec-msg").innerHTML = "";
+  const params = {
+    company: $("#f-company").value.trim(), technology: $("#f-tech").value,
+    standard: $("#f-standard").value.trim(), release: $("#f-release").value.trim(),
+    status: $("#f-status").value, sort_by: $("#f-sort").value, sort_dir: $("#f-dir").value,
+    limit: $("#f-limit").value, offset,
+  };
+  let data;
+  try { data = await api("/records", params); }
+  catch (e) { $("#rec-msg").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+
+  total = data.total || 0;
+  $("#rec-table thead").innerHTML =
+    "<tr>" + REC_COLS.map(c => `<th>${esc(c[1])}</th>`).join("") + "</tr>";
+  $("#rec-table tbody").innerHTML = (data.results || []).length
+    ? data.results.map(r => "<tr>" + REC_COLS.map(([k]) => {
+        if (k === "technology_generation") return `<td>${genTag(r[k])}</td>`;
+        if (k === "is_overdeclaration")
+          return `<td>${r[k] ? '<span class="tag t-bad">FLAGGED</span>' : ""}</td>`;
+        if (k === "declaration_id")
+          return `<td><a href="#" class="det mono" data-id="${esc(r[k])}">${esc(r[k])}</a></td>`;
+        if (k === "normalization_status")
+          return `<td>${r[k] === "ai-enriched" ? '<span class="tag t-info">ai-enriched</span>' : esc(r[k] ?? "")}</td>`;
+        return `<td>${esc(r[k] ?? "")}</td>`;
+      }).join("") + "</tr>").join("")
+    : `<tr><td colspan="${REC_COLS.length}" class="empty">No records match these filters.</td></tr>`;
+
+  const lim = Number($("#f-limit").value);
+  $("#pageinfo").textContent =
+    total ? `${offset + 1}–${Math.min(offset + lim, total)} of ${total}` : "0 of 0";
+  $("#prev").disabled = offset <= 0;
+  $("#next").disabled = offset + lim >= total;
+
+  $$(".det").forEach(a => a.onclick = async (ev) => {
+    ev.preventDefault();
+    try {
+      const rec = await api("/records/" + encodeURIComponent(a.dataset.id));
+      $("#detail-panel").style.display = "block";
+      $("#detail").innerHTML = "<table>" + Object.entries(rec).map(([k, v]) =>
+        `<tr><th style="width:210px">${esc(k)}</th><td class="mono">${esc(
+          Array.isArray(v) ? v.join(", ") : v ?? ""
+        )}</td></tr>`).join("") + "</table>";
+      $("#detail-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (e) { $("#rec-msg").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  });
+}
+
+/* -------------------------------- search ------------------------------- */
+async function runSearch() {
+  const q = $("#q").value.trim();
+  $("#q-msg").innerHTML = "";
+  if (!q) { $("#q-msg").innerHTML = '<div class="msg info">Enter a query.</div>'; return; }
+  let data;
+  try { data = await api("/search", { q, limit: $("#q-limit").value }); }
+  catch (e) { $("#q-msg").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+
+  $("#q-msg").innerHTML = `<div class="msg info">${data.count} hit(s) for <code>${esc(q)}</code>, BM25-ranked by Manticore.</div>`;
+  const cols = ["declaration_id", "patent_number", "declarant_company",
+                "specification_number", "technology_generation", "patent_title", "score"];
+  $("#q-table thead").innerHTML = "<tr>" + cols.map(c => `<th>${esc(c)}</th>`).join("") + "</tr>";
+  $("#q-table tbody").innerHTML = (data.results || []).length
+    ? data.results.map(r => "<tr>" + cols.map(c =>
+        c === "technology_generation" ? `<td>${genTag(r[c])}</td>` : `<td>${esc(r[c] ?? "")}</td>`
+      ).join("") + "</tr>").join("")
+    : `<tr><td colspan="${cols.length}" class="empty">No matches.</td></tr>`;
+}
+
+/* --------------------------------- runs -------------------------------- */
+function renderRuns(runs) {
+  const cols = [["run_id","Run"],["stage","Stage"],["status","Status"],
+                ["records_input","In"],["records_output","Out"],["records_failed","Failed"],
+                ["started_at","Started"],["completed_at","Completed"],["error_message","Error"]];
+  $("#run-table thead").innerHTML = "<tr>" + cols.map(c => `<th>${esc(c[1])}</th>`).join("") + "</tr>";
+  $("#run-table tbody").innerHTML = runs.length
+    ? runs.map(r => "<tr>" + cols.map(([k]) => {
+        if (k === "status") {
+          const cls = r[k] === "success" ? "t-ok" : r[k] === "failed" ? "t-bad" : "t-warn";
+          return `<td><span class="tag ${cls}">${esc(r[k])}</span></td>`;
+        }
+        if (k === "run_id") return `<td class="mono">${esc(r[k])}</td>`;
+        if (k.endsWith("_at")) return `<td>${esc(String(r[k] ?? "").replace("T", " ").slice(0, 19))}</td>`;
+        return `<td>${esc(r[k] ?? "")}</td>`;
+      }).join("") + "</tr>").join("")
+    : `<tr><td colspan="${cols.length}" class="empty">No pipeline runs recorded yet — run POST /ingest first.</td></tr>`;
+}
+
+/* --------------------------------- wiring ------------------------------- */
+$$("nav button").forEach(b => b.onclick = () => {
+  $$("nav button").forEach(x => x.classList.remove("active"));
+  $$(".tab").forEach(x => x.classList.remove("active"));
+  b.classList.add("active");
+  $("#tab-" + b.dataset.tab).classList.add("active");
+  if (b.dataset.tab === "records" && !$("#rec-table tbody").innerHTML) loadRecords();
+});
+
+$("#apply").onclick = () => { offset = 0; loadRecords(); };
+$("#clear").onclick = () => {
+  ["#f-company","#f-standard","#f-release"].forEach(s => $(s).value = "");
+  ["#f-tech","#f-status"].forEach(s => $(s).value = "");
+  offset = 0; loadRecords();
+};
+$("#prev").onclick = () => { offset = Math.max(0, offset - Number($("#f-limit").value)); loadRecords(); };
+$("#next").onclick = () => { offset += Number($("#f-limit").value); loadRecords(); };
+$("#go").onclick = runSearch;
+$("#q").addEventListener("keydown", e => { if (e.key === "Enter") runSearch(); });
+$("#refresh").onclick = () => boot();
+$("#rekey").onclick = () => openGate();
+$("#savekey").onclick = () => {
+  const v = $("#keyin").value.trim();
+  if (!v) { $("#gate-msg").innerHTML = '<div class="msg err">Paste a key first.</div>'; return; }
+  apiKey = v; localStorage.setItem(KEY_STORE, v);
+  $("#gate").classList.remove("show"); boot();
+};
+$("#keyin").addEventListener("keydown", e => { if (e.key === "Enter") $("#savekey").click(); });
+
+async function boot() {
+  if (!apiKey) { openGate(); return; }
+  banner("");
+  try { await loadOverview(); }
+  catch (e) {
+    if (e.message !== "unauthorised")
+      banner(`<div class="msg err"><strong>Could not load dashboard.</strong> ${esc(e.message)}</div>`);
+    return;
+  }
+  if ($("#tab-records").classList.contains("active")) loadRecords();
+}
+
+boot();
+</script>
+</body>
+</html>
