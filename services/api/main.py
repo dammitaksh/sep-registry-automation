@@ -14,6 +14,7 @@ as every other service in this repo having an open /health.
 import os
 import secrets
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 import psycopg
@@ -21,6 +22,7 @@ import psycopg.rows
 import requests
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import HTMLResponse
 from fastapi.security import APIKeyHeader
 
 from ai_agents import AI_AGENTS_URL, agents_reachable, ai_enabled, call_agent
@@ -420,6 +422,114 @@ def semantic_search(
         result["ai"]["ranked"] = True
 
     return result
+
+
+def _index_document_count() -> int | None:
+    """Manticore doc count, or None if the index is unreachable/absent."""
+    try:
+        response = manticore_sql(f"SELECT COUNT(*) AS total FROM {INDEX_NAME}", timeout=5)
+        payload = response.json()
+        payload = payload[0] if isinstance(payload, list) and payload else payload
+        return int(payload.get("data", [{}])[0].get("total", 0))
+    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
+@app.get("/stats", dependencies=[Depends(require_api_key)])
+def stats(top: int = Query(10, ge=1, le=50)) -> dict:
+    """Aggregate registry statistics, for the dashboard at GET /ui.
+
+    Exists because a dashboard that had to page through GET /records to count
+    anything would be both slow and wrong under pagination. Every figure here
+    is computed by PostgreSQL in one round trip.
+
+    Read-only like every other route on this service (NFR-08), and API-key
+    protected like every other data route (NFR-07).
+    """
+    breakdowns = {
+        "by_generation": "COALESCE(technology_generation, 'Unclassified')",
+        "by_licensing": "COALESCE(licensing_terms, 'Unknown')",
+        "by_status": "COALESCE(status, 'unknown')",
+        "by_company": "declarant_company",
+        "by_standard": "COALESCE(standard_project, 'Unknown')",
+    }
+
+    result: dict[str, Any] = {}
+    try:
+        with get_db_connection() as conn:
+            with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+                cur.execute(
+                    """
+                    SELECT COUNT(*)                                        AS records,
+                           COUNT(*) FILTER (WHERE is_overdeclaration)      AS overdeclarations,
+                           COUNT(DISTINCT declarant_company)               AS companies,
+                           COUNT(DISTINCT specification_number)            AS specifications,
+                           COUNT(*) FILTER (WHERE normalization_status = 'ai-enriched')
+                                                                           AS ai_enriched,
+                           MAX(updated_at)                                 AS last_updated
+                    FROM sep_records
+                    """
+                )
+                result["totals"] = cur.fetchone() or {}
+
+                for key, expression in breakdowns.items():
+                    # `expression` is a hardcoded string from the dict above --
+                    # never a caller-supplied value. Same rule as SORT_COLUMNS:
+                    # a column expression cannot be parameterized, so only
+                    # literals we wrote ourselves are ever interpolated.
+                    cur.execute(
+                        f"SELECT {expression} AS key, COUNT(*) AS count "
+                        f"FROM sep_records GROUP BY 1 ORDER BY 2 DESC, 1 ASC LIMIT %s",
+                        (top,),
+                    )
+                    result[key] = cur.fetchall()
+
+                cur.execute(
+                    """
+                    SELECT run_id, stage, status, records_input, records_output,
+                           records_failed, started_at, completed_at, error_message
+                    FROM pipeline_runs ORDER BY started_at DESC LIMIT 15
+                    """
+                )
+                result["recent_runs"] = cur.fetchall()
+
+                cur.execute("SELECT COUNT(*) AS total FROM audit_log")
+                row = cur.fetchone()
+                result["audit_entries"] = (row or {}).get("total", 0)
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail=f"stats query failed: {exc}") from exc
+
+    result["index"] = {"name": INDEX_NAME, "documents": _index_document_count()}
+    # Reported so the dashboard can show the agent layer as live or dormant
+    # without the browser needing to reach ai-agents directly (it is ClusterIP
+    # only in Kubernetes, and unpublished in a hardened Compose run).
+    result["ai"] = {
+        "enabled": ai_enabled(),
+        "reachable": agents_reachable(),
+        "url": AI_AGENTS_URL or None,
+    }
+    result["pipeline_version"] = PIPELINE_VERSION
+    result["generated_at"] = datetime.now(timezone.utc).isoformat()
+    return result
+
+
+# The dashboard shell. Deliberately NOT behind require_api_key: this route
+# returns no registry data at all, only the HTML/CSS/JS of the page itself. The
+# page then asks the operator for the key and calls the protected routes with
+# it, so the auth boundary is exactly where it was -- on the data, not on the
+# markup. Gating the shell would only mean a browser could never load it.
+_DASHBOARD = Path(__file__).parent / "static" / "dashboard.html"
+
+
+@app.get("/ui", response_class=HTMLResponse)
+@app.get("/ui/", response_class=HTMLResponse)
+def dashboard() -> HTMLResponse:
+    """FR-16/17/21/22/23 rendered as a browser UI over this service's own API."""
+    if not _DASHBOARD.exists():
+        raise HTTPException(status_code=404, detail="dashboard asset not found in image")
+    return HTMLResponse(_DASHBOARD.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
