@@ -254,7 +254,7 @@ jobs:
       # swallowed every possible failure and the job passed by doing nothing.
       - name: Validate DVC pipeline definition
         run: |
-          pip install "dvc==3.67.1"
+          pip install "dvc==3.67.1" "dvc-s3==3.3.0"
           dvc dag
           dvc data status --granular --unchanged --json > /dev/null
 
