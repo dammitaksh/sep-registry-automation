@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SEP Registry Pipeline — Gap Analysis</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<style>
+  @page { size: A4; margin: 16mm 14mm 18mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI","Helvetica Neue",Arial,sans-serif; font-size: 10pt; line-height:1.5;
+         color:#1a1a1a; margin:0; }
+  h1 { font-size:20pt; color:#8a1c1c; border-bottom:3px solid #8a1c1c; padding-bottom:6px;
+       margin:0 0 14px 0; page-break-after:avoid; }
+  h2 { font-size:14.5pt; color:#8a1c1c; margin:24px 0 8px 0; padding:5px 8px; background:#fbeeee;
+       border-left:5px solid #8a1c1c; page-break-after:avoid; }
+  h3 { font-size:11.5pt; color:#5c1414; margin:16px 0 5px 0; page-break-after:avoid; }
+  p { margin:6px 0; }
+  code { font-family:"Cascadia Mono",Consolas,monospace; font-size:8.6pt; background:#f2f4f7;
+         padding:1px 4px; border-radius:3px; color:#9b1c31; }
+  pre { font-family:"Cascadia Mono",Consolas,monospace; font-size:8.2pt; background:#1e2430;
+        color:#e6e9ef; padding:9px 11px; border-radius:5px; line-height:1.42;
+        page-break-inside:avoid; margin:7px 0; }
+  pre code { background:none; color:inherit; padding:0; font-size:inherit; }
+  table { width:100%; border-collapse:collapse; margin:8px 0 12px 0; font-size:8.6pt; }
+  th { background:#8a1c1c; color:#fff; text-align:left; padding:5px 7px; font-weight:600;
+       border:1px solid #8a1c1c; }
+  td { border:1px solid #ddd0d0; padding:4px 7px; vertical-align:top; }
+  tr:nth-child(even) td { background:#fdf7f7; }
+  tr { page-break-inside:avoid; }
+  .cover { text-align:center; padding-top:66mm; page-break-after:always; }
+  .cover h1 { font-size:29pt; border:none; margin-bottom:4px; }
+  .cover .sub { font-size:13.5pt; color:#6a4a4a; margin-bottom:36px; }
+  .cover .meta { font-size:10pt; color:#555; line-height:2; }
+  .cover .badge { display:inline-block; background:#8a1c1c; color:#fff; padding:6px 18px;
+                  border-radius:20px; font-size:10pt; margin-top:24px; }
+  .page-break { page-break-before:always; }
+  .mermaid { text-align:center; margin:12px 0 18px 0; page-break-inside:avoid; }
+  .mermaid svg { max-width:100% !important; width:auto !important; height:auto !important;
+                 max-height:200mm !important; }
+  .note { background:#fff8e6; border-left:4px solid #e0a800; padding:8px 11px; margin:9px 0;
+          font-size:9pt; page-break-inside:avoid; }
+  .bad { background:#fdeeee; border-left:4px solid #c62828; padding:8px 11px; margin:9px 0;
+         font-size:9pt; page-break-inside:avoid; }
+  .ok { background:#eef8ef; border-left:4px solid #2e7d32; padding:8px 11px; margin:9px 0;
+        font-size:9pt; page-break-inside:avoid; }
+  .gapcard { border:1px solid #c9a0a0; border-radius:5px; margin:12px 0; page-break-inside:avoid; }
+  .gapcard .hd { background:#8a1c1c; color:#fff; padding:5px 10px; font-weight:600; font-size:10pt;
+                 border-radius:4px 4px 0 0; }
+  .gapcard .bd { padding:8px 11px; font-size:9pt; }
+  .gapcard dl { margin:0; }
+  .gapcard dt { font-weight:600; color:#8a1c1c; float:left; width:96px; clear:left; }
+  .gapcard dd { margin-left:104px; margin-bottom:4px; }
+  ul,ol { margin:5px 0; padding-left:20px; } li { margin:2px 0; }
+  .sev { display:inline-block; font-size:7.5pt; padding:1px 7px; border-radius:9px; color:#fff;
+         font-weight:600; }
+  .s1 { background:#c62828; } .s2 { background:#e07800; } .s3 { background:#4a7fb5; }
+  .s0 { background:#2e7d32; }
+  .small { font-size:8.5pt; color:#555; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>Gap Analysis</h1>
+  <div class="sub">What the SEP Registry Pipeline does <em>not</em> yet do</div>
+  <div class="meta">
+    Companion to <strong>SEP_Pipeline_Documentation.pdf</strong><br>
+    Project 6 — SEP Data Lifecycle Automation<br>
+    Assessed against the architecture poster, the written brief,<br>
+    and <code>docs/requirements.md</code> (26 FR / 16 NFR / 12 deliverables)<br>
+    30 August 2026
+  </div>
+  <div class="badge">27 gaps · 5 critical · ranked by value</div>
+</div>
+
+<h1>How to use this document</h1>
+<p>This is the honest half of the documentation. Everything listed here is <strong>absent or
+incomplete</strong>. It exists so that no reviewer, client, or future maintainer discovers a gap by
+surprise, and so the remaining work can be scoped rather than guessed at.</p>
+
+<p>Each gap carries a severity:</p>
+<table>
+<tr><th style="width:16%">Severity</th><th>Meaning</th></tr>
+<tr><td><span class="sev s1">CRITICAL</span></td><td>Blocks any deployment beyond a demo laptop, or breaks a headline claim in the brief.</td></tr>
+<tr><td><span class="sev s2">MAJOR</span></td><td>A named requirement that is genuinely absent, but the system is useful without it.</td></tr>
+<tr><td><span class="sev s3">MINOR</span></td><td>Cleanup, polish, or a nice-to-have.</td></tr>
+<tr><td><span class="sev s0">ACCEPTED</span></td><td>Deliberately not built, with a stated reason. Not a defect.</td></tr>
+</table>
+
+<div class="ok"><strong>What is <em>not</em> in this document is worth saying too.</strong> Ingestion,
+validation, deduplication, over-declaration flagging, 3GPP classification, PostgreSQL storage, the
+trigger-enforced audit trail, Manticore indexing, the locked read-only API, the nine-agent AI layer,
+Airflow scheduling, and 226 automated tests all exist and work. The gaps below are the remaining
+20-25% of the brief, not the bulk of it.</div>
+
+<h2>Gap summary — all 27, at a glance</h2>
+<table>
+<tr><th style="width:5%">#</th><th style="width:30%">Gap</th><th style="width:12%">Severity</th><th style="width:14%">Requirement</th><th>Est. effort</th></tr>
+<tr><td>1</td><td>No web portal / user interface</td><td><span class="sev s1">CRITICAL</span></td><td>Poster layer 5</td><td>3-4 weeks</td></tr>
+<tr><td>2</td><td>No monitoring or metrics (Prometheus / Grafana / ELK)</td><td><span class="sev s1">CRITICAL</span></td><td>NFR-03/04/05, D11</td><td>1-2 weeks</td></tr>
+<tr><td>3</td><td>No deployment, no CD, no image registry</td><td><span class="sev s1">CRITICAL</span></td><td>FR-24, D9, D10</td><td>1-2 weeks</td></tr>
+<tr><td>4</td><td>No rollback mechanism, no backups</td><td><span class="sev s1">CRITICAL</span></td><td>NFR-11, NFR-12</td><td>3-5 days</td></tr>
+<tr><td>5</td><td>Pipeline control endpoints (8001-8004) are unauthenticated</td><td><span class="sev s1">CRITICAL</span></td><td>NFR-07 (extension)</td><td>1-2 days</td></tr>
+<tr><td>6</td><td>DVC is initialised but completely inert</td><td><span class="sev s2">MAJOR</span></td><td>FR-20, NFR-02, D3</td><td>2-3 days</td></tr>
+<tr><td>7</td><td>No infrastructure as code (Terraform / Ansible)</td><td><span class="sev s2">MAJOR</span></td><td>D4</td><td>1 week</td></tr>
+<tr><td>8</td><td>No EPO OPS bibliographic enrichment</td><td><span class="sev s2">MAJOR</span></td><td>FR-13, D7</td><td>1 week</td></tr>
+<tr><td>9</td><td>No USPTO PatentsView lookup</td><td><span class="sev s2">MAJOR</span></td><td>FR-14</td><td>3-4 days</td></tr>
+<tr><td>10</td><td>No automated download from any source</td><td><span class="sev s2">MAJOR</span></td><td>FR-01, FR-02</td><td>3-5 days</td></tr>
+<tr><td>11</td><td>No claim-to-standard mapping / standards corpus</td><td><span class="sev s2">MAJOR</span></td><td>Poster layer 4</td><td>4-6 weeks</td></tr>
+<tr><td>12</td><td>No 3-way essentiality determination</td><td><span class="sev s2">MAJOR</span></td><td>Poster layer 4</td><td>depends on #11</td></tr>
+<tr><td>13</td><td>API key is not RBAC — no users, no roles</td><td><span class="sev s2">MAJOR</span></td><td>NFR-07</td><td>1 week</td></tr>
+<tr><td>14</td><td>No Kubernetes manifests or Helm chart</td><td><span class="sev s2">MAJOR</span></td><td>Brief (containers)</td><td>1 week</td></tr>
+<tr><td>15</td><td>No container image vulnerability scanning</td><td><span class="sev s2">MAJOR</span></td><td>NFR-10</td><td>2 hours</td></tr>
+<tr><td>16</td><td>Performance NFRs unverified at any real scale</td><td><span class="sev s2">MAJOR</span></td><td>NFR-14/15/16</td><td>2-3 days</td></tr>
+<tr><td>17</td><td>Release version not derived from spec version string</td><td><span class="sev s2">MAJOR</span></td><td>FR-10</td><td>1 day</td></tr>
+<tr><td>18</td><td>Patent number check is a regex, not EPO normalisation</td><td><span class="sev s2">MAJOR</span></td><td>FR-07</td><td>2-3 days</td></tr>
+<tr><td>19</td><td>No report export (XLSX / DOCX / PDF)</td><td><span class="sev s2">MAJOR</span></td><td>Poster layer 5</td><td>3-4 days</td></tr>
+<tr><td>20</td><td>No lint, type-check, or coverage gate in CI</td><td><span class="sev s3">MINOR</span></td><td>D9</td><td>4 hours</td></tr>
+<tr><td>21</td><td><code>ai_agents.py</code> duplicated 4× with no drift test</td><td><span class="sev s3">MINOR</span></td><td>—</td><td>1 hour</td></tr>
+<tr><td>22</td><td>Dead files: <code>Untitled.java</code>, root <code>main.py</code>, root <code>Dockerfile</code>, <code>hello.yml</code>, duplicate audit</td><td><span class="sev s3">MINOR</span></td><td>—</td><td>30 min</td></tr>
+<tr><td>23</td><td>No LICENSE file — the project's own code is unlicensed</td><td><span class="sev s3">MINOR</span></td><td>Open-source claim</td><td>10 min</td></tr>
+<tr><td>24</td><td>Stale docs: <code>OPEN_SOURCE_AUDIT.md</code>, <code>architecture.md</code></td><td><span class="sev s3">MINOR</span></td><td>D12</td><td>2-3 hours</td></tr>
+<tr><td>25</td><td>Repo is a nested git repo with zero commits at the outer level</td><td><span class="sev s3">MINOR</span></td><td>—</td><td>15 min</td></tr>
+<tr><td>26</td><td>AI layer is non-deterministic and the model is unpinned</td><td><span class="sev s3">MINOR</span></td><td>NFR-01</td><td>1 hour</td></tr>
+<tr><td>27</td><td><code>GD-export.csv</code> not supported</td><td><span class="sev s0">ACCEPTED</span></td><td>FR-01</td><td>schema change</td></tr>
+</table>
+
+<div class="page-break"></div>
+<h1>Part 1 — Critical gaps</h1>
+<p>These five block any use beyond a demo on a developer laptop.</p>
+
+<div class="gapcard">
+<div class="hd">1 · No web portal or user interface &nbsp;<span class="sev s1">CRITICAL</span></div>
+<div class="bd"><dl>
+<dt>Required by</dt><dd>The entire bottom band of your architecture poster: "Web Portal Dashboard" — patent search UI, standard selection, claim mapping viewer, analytics charts, downloadable reports, export options.</dd>
+<dt>Reality</dt><dd><strong>There is not a single HTML, CSS, JavaScript, JSX, or template file anywhere in the repository.</strong> Zero frontend code exists.</dd>
+<dt>What does exist</dt><dd>The API a UI would consume is complete, documented, filterable, sortable, paginated, and authenticated. FastAPI auto-generates live Swagger at <code>/docs</code> on all five services, which is a serviceable interim answer for a technical audience.</dd>
+<dt>Why it matters</dt><dd>To a non-technical stakeholder, "the pipeline works" and "I can see nothing" are the same sentence. This is the single most visible gap.</dd>
+<dt>Fix</dt><dd>A React or Vue SPA against <code>services/api</code>: a records table with the five existing filters and four sort columns, a search box hitting <code>/search</code>, a record detail view, and a small dashboard reading <code>pipeline_runs</code>. Add a <code>GET /stats</code> aggregate route to <code>api</code> to back the charts.</dd>
+<dt>Effort</dt><dd>3-4 weeks for a competent frontend developer.</dd>
+</dl></div></div>
+
+<div class="gapcard">
+<div class="hd">2 · No monitoring, metrics, or centralised logging &nbsp;<span class="sev s1">CRITICAL</span></div>
+<div class="bd"><dl>
+<dt>Required by</dt><dd>NFR-03 (Prometheus metrics), NFR-04 (Grafana dashboards), NFR-05 (centralised logging), deliverable D11 — and the brief names all three explicitly.</dd>
+<dt>Reality</dt><dd><strong>None of it exists.</strong> No <code>/metrics</code> endpoint on any service, no Prometheus or Grafana container in <code>docker-compose.yml</code>, no log shipper.</dd>
+<dt>What does exist</dt><dd>Three real observability primitives, and they are better than nothing: the <code>pipeline_runs</code> table (every execution with counts and status), the <code>audit_log</code> table (every record change, written by a database trigger), and JSONL audit files per service inside Docker volumes. What is missing is aggregation, alerting, dashboards, and retention.</dd>
+<dt>The licensing trap</dt><dd><strong>Do not use ELK.</strong> Logstash and Kibana carry the same SSPL/Elastic licence as Elasticsearch and would break the project's open-source guarantee — the same reason Manticore replaced Elasticsearch. Use <strong>Grafana Loki + Promtail</strong> (AGPLv3), and pin <code>grafana/grafana-oss</code>, never <code>grafana-enterprise</code>.</dd>
+<dt>Fix</dt><dd>Add <code>prometheus-fastapi-instrumentator</code> to each service (one line each) for request metrics, plus custom gauges for records processed, rejected, and agent fallback rate. Add Prometheus + Grafana OSS + Loki + Promtail to compose. Build two dashboards: pipeline health and data quality.</dd>
+<dt>Effort</dt><dd>1-2 weeks.</dd>
+</dl></div></div>
+
+<div class="gapcard">
+<div class="hd">3 · No deployment — CI exists, CD does not &nbsp;<span class="sev s1">CRITICAL</span></div>
+<div class="bd"><dl>
+<dt>Required by</dt><dd>FR-24 (push to main triggers the pipeline), FR-25 (…→ deploy), D9 (images pushed to a registry), D10 (deployment).</dd>
+<dt>Reality</dt><dd>The seven CI jobs run tests and build one throwaway root image. <strong>Nothing is ever pushed to a registry and nothing is ever deployed anywhere.</strong> The entire system has only ever run on <code>localhost</code>.</dd>
+<dt>Also missing</dt><dd>FR-24 as literally written — a push to <code>main</code> does not trigger a pipeline <em>run</em>, only a test run. Arguably that is correct behaviour (you rarely want CI mutating a live registry), but it should be a stated decision rather than an omission.</dd>
+<dt>Fix</dt><dd>Add a job that builds and pushes all five service images to GHCR tagged with the commit SHA, gated on the test jobs passing. Then a deploy job targeting a staging host. Adopt semantic version tags so #4 becomes possible.</dd>
+<dt>Effort</dt><dd>1-2 weeks including a staging environment.</dd>
+</dl></div></div>
+
+<div class="gapcard">
+<div class="hd">4 · No rollback mechanism and no backups &nbsp;<span class="sev s1">CRITICAL</span></div>
+<div class="bd"><dl>
+<dt>Required by</dt><dd>NFR-11 (tag stable releases, one-command rollback), NFR-12 (automated backups for the database and the index).</dd>
+<dt>Reality</dt><dd><strong>Neither exists in any form.</strong> No release tagging convention, no rollback script, no <code>pg_dump</code> schedule, no index snapshot routine, no restore procedure, and no restore has ever been tested.</dd>
+<dt>Why it is critical</dt><dd>Today, the entire registry lives in one Docker volume on one laptop. A single mistaken <code>docker compose down -v</code> destroys it permanently — <strong>including the audit log, which is the one thing in the system that is not rebuildable from source data.</strong></dd>
+<dt>Fix</dt><dd>(a) A nightly <code>pg_dump</code> sidecar writing to the existing S3 bucket, with retention. (b) A documented, <em>tested</em> restore procedure. (c) Git tags on stable releases plus a <code>rollback.sh</code> that re-pulls the previous image tags. (d) Manticore is rebuildable from <code>POST /index</code>, so it needs a documented rebuild rather than a backup.</dd>
+<dt>Effort</dt><dd>3-5 days. <strong>The highest value-per-hour item in this document.</strong></dd>
+</dl></div></div>
+
+<div class="gapcard">
+<div class="hd">5 · Pipeline control endpoints are completely unauthenticated &nbsp;<span class="sev s1">CRITICAL</span></div>
+<div class="bd"><dl>
+<dt>The issue</dt><dd>Only <code>services/api</code> on port 8000 requires <code>X-API-Key</code>. Ports <strong>8001, 8002, 8003, and 8004 have no authentication at all</strong>. Anyone who can reach them can trigger an ingest, force a full validation run, re-index, or make unlimited LLM calls.</dd>
+<dt>Severity</dt><dd>Acceptable for a localhost demo. <strong>Unacceptable the moment any of this is reachable from another machine</strong>, and the compose file publishes all of these ports to the host by default.</dd>
+<dt>Also</dt><dd>The Airflow UI ships with <code>admin</code>/<code>admin</code> and a hardcoded default session secret key, both published on port 8081.</dd>
+<dt>Fix</dt><dd>Short term: stop publishing 8001-8004 to the host — the services reach each other on the internal <code>sep_network</code>, and Airflow drives them from inside the network. Only 8000 (and optionally 8081) need host ports. Medium term: apply the same <code>require_api_key</code> dependency to every mutating route, with a separate control-plane key. Change the Airflow credentials.</dd>
+<dt>Effort</dt><dd>1-2 days.</dd>
+</dl></div></div>
+
+<div class="page-break"></div>
+<h1>Part 2 — Major gaps</h1>
+
+<div class="gapcard">
+<div class="hd">6 · DVC is initialised but completely inert &nbsp;<span class="sev s2">MAJOR</span></div>
+<div class="bd"><dl>
+<dt>Required by</dt><dd>FR-20 (version all datasets with DVC), NFR-02 (dataset versions tracked with Git commit hashes), D3.</dd>
+<dt>Reality</dt><dd><code>.dvc/config</code> points at the literal placeholder <code>s3://your-bucket/path</code>. There is no <code>dvc.yaml</code>, no <code>dvc.lock</code>, and <strong>zero pipeline stages</strong>. The CI job runs <code>dvc repro || echo "No DVC pipeline stages defined yet"</code> — it passes by doing nothing.</dd>
+<dt>Why it is misleading</dt><dd>D3 was marked complete on the strength of "DVC initialised". Initialising DVC is one command; tracking data is the actual deliverable, and no dataset has ever been versioned.</dd>
+<dt>Fix</dt><dd>Point the remote at the S3 bucket that is <em>already configured and working</em> for ingestion archival. Define three stages in <code>dvc.yaml</code> mirroring ingest/validate/index with declared deps and outs. Commit <code>dvc.lock</code> per run so a dataset version is pinned to a Git commit. Then remove the <code>|| echo</code> so the CI job can actually fail.</dd>
+<dt>Effort</dt><dd>2-3 days. Genuinely achievable — the S3 credentials already exist.</dd>
+</dl></div></div>
+
+<div class="gapcard">
+<div class="hd">7 · No infrastructure as code &nbsp;<span class="sev s2">MAJOR</span></div>
+<div class="bd"><dl>
+<dt>Required by</dt><dd>Deliverable D4, acceptance criteria 4.1 and 4.2 ("<code>terraform validate</code> passes", "<code>terraform plan</code> shows all resources"), and the brief's skillset section names Terraform and Ansible.</dd>
+<dt>Reality</dt><dd><strong>Zero <code>.tf</code> files. No <code>terraform/</code> directory. No Ansible playbooks.</strong> D4 was marked complete; the IaC half of it was never started.</dd>
+<dt>Nuance</dt><dd><code>docker-compose.yml</code> is declarative infrastructure and does a great deal of what IaC is for. But it is not Terraform, it cannot provision cloud resources, and it does not satisfy the stated acceptance criteria.</dd>
+<dt>Fix</dt><dd>Either write the Terraform (Docker provider for local parity; AWS provider for a real target), or <strong>formally amend D4</strong> to record that Compose is the chosen IaC and Terraform was dropped. Either is defensible; silently leaving it marked complete is not.</dd>
+<dt>Effort</dt><dd>1 week to build, or 1 hour to amend.</dd>
+</dl></div></div>
+
+<div class="gapcard">
+<div class="hd">8 &amp; 9 · No EPO OPS or USPTO enrichment &nbsp;<span class="sev s2">MAJOR</span></div>
+<div class="bd"><dl>
+<dt>Required by</dt><dd>FR-13 (EPO bibliographic data: filing date, grant status, patent family members), FR-14 (USPTO PatentsView lookup for US patents), deliverable D7.</dd>
+<dt>Reality</dt><dd><strong>Neither is implemented.</strong> No HTTP client anywhere calls either API. The columns exist in the schema and are populated only if the source file happens to contain them.</dd>
+<dt>The distinction that matters</dt><dd>The AI enrichment agents are <strong>not</strong> a substitute. They infer from the declaration text in front of them; they cannot look anything up. This is not theoretical: a live run had the model write <code>patent_family_id: "TS 38.321"</code> — a specification number in a column that holds EPO INPADOC family identifiers, a foreign key into a database the model has never seen. Validation now refuses to fill that column from any agent. <strong>Filling it correctly needs FR-13, and only FR-13.</strong></dd>
+<dt>Fix</dt><dd>USPTO PatentsView first — it is a free JSON API needing <strong>no credentials</strong>, and would populate title, abstract, inventors, and CPC codes for every US patent in the registry. That in turn makes the over-declaration agent meaningfully better, because it would finally have real claim text. EPO OPS second: free OAuth2 developer account, ~4 GB/week rate limit, covers the EP patents that dominate ETSI declarations.</dd>
+<dt>Effort</dt><dd>USPTO 3-4 days · EPO 1 week. <strong>USPTO is the best value-for-effort feature gap in this document.</strong></dd>
+</dl></div></div>
+
+<div class="gapcard">
+<div class="hd">10 · No automated download from any source &nbsp;<span class="sev s2">MAJOR</span></div>
+<div class="bd"><dl>
+<dt>Required by</dt><dd>FR-01, FR-02, and the whole top band of the architecture poster.</dd>
+<dt>Reality</dt><dd>Every source file is placed on disk by hand. The ETSI parser is real and complete — it handles the genuine published <code>ISLD-export.csv</code> column layout — but <strong>getting the file is manual</strong>. A scripted fetch of ipr.etsi.org returned HTTP 403 (bot detection).</dd>
+<dt>Consequence</dt><dd>The pipeline is automated from the moment data lands. Everything before that is a person with a browser. That is a legitimate and defensible limitation, but it should be stated in any demo rather than glossed over.</dd>
+<dt>Fix</dt><dd>ETSI: either a scheduled headless-browser download with a real session, or a documented manual SOP with a watched drop folder. USPTO/EPO: straightforward API clients (see #8/#9) — those have no bot detection.</dd>
+<dt>Effort</dt><dd>3-5 days.</dd>
+</dl></div></div>
+
+<div class="gapcard">
+<div class="hd">11 &amp; 12 · No claim-to-standard mapping and no essentiality determination &nbsp;<span class="sev s2">MAJOR</span></div>
+<div class="bd"><dl>
+<dt>Required by</dt><dd>The "SEP Essentiality Determination" band of your poster: claim-to-standard mapping (patent claims ↔ standard sections) and a three-way Essential / Potential SEP / Non-Essential verdict.</dd>
+<dt>Reality</dt><dd><strong>The largest conceptual gap in the project.</strong> There is no 3GPP specification text anywhere in the system — no corpus, no section-level index, no claim text beyond whatever abstract the source file carried. The over-declaration agent reasons about a patent <em>abstract</em> against a specification <em>number</em>; it has never seen the specification.</dd>
+<dt>What exists instead</dt><dd>A binary <code>is_overdeclaration</code> flag set by a deterministic, auditable, re-derivable rule: a patent declared against specifications in more than one 3GPP series. That is a genuinely useful commercial signal — but it is not essentiality determination, and it should never be presented as one.</dd>
+<dt>Fix</dt><dd>Four stages, in order: (1) ingest 3GPP specification documents and chunk them by section; (2) obtain real patent claim text (this is FR-13/FR-14 — #8 and #9 are prerequisites); (3) build an embedding index over spec sections and match claims against it, storing the top-matching sections with similarity scores; (4) only then define a calibrated three-way verdict with thresholds a domain expert has signed off on.</dd>
+<dt>Effort</dt><dd>4-6 weeks, and it depends on #8/#9 landing first. This is a project in its own right, not a task.</dd>
+</dl></div></div>
+
+<div class="gapcard">
+<div class="hd">13 · The API key is not RBAC &nbsp;<span class="sev s2">MAJOR</span></div>
+<div class="bd"><dl>
+<dt>Required by</dt><dd>NFR-07 (RBAC for registry write access); the brief names access control and data governance.</dd>
+<dt>Reality</dt><dd>One shared static API key for all callers. <strong>No users, no roles, no permissions, no per-caller identity, no key rotation, no revocation.</strong> The <code>audit_log.changed_by</code> column is always the literal string <code>"pipeline"</code> because there is nobody else it could be.</dd>
+<dt>Fair caveat</dt><dd><code>services/api</code> has no write routes at all, so "RBAC for writes" as literally written has nothing to attach to. The real risk is different: <strong>anyone with the one key reads the entire registry</strong>, and there is no way to revoke one consumer without revoking all of them.</dd>
+<dt>Fix</dt><dd>Introduce a <code>users</code> and <code>api_keys</code> table, hash the keys, attach the caller identity to <code>audit_log.changed_by</code>, and add scopes (read / write / admin). This also unblocks the "user details" box on your poster.</dd>
+<dt>Effort</dt><dd>1 week.</dd>
+</dl></div></div>
+
+<div class="gapcard">
+<div class="hd">14-19 · Remaining major gaps &nbsp;<span class="sev s2">MAJOR</span></div>
+<div class="bd">
+<table style="margin:0">
+<tr><th style="width:5%">#</th><th style="width:24%">Gap</th><th>Detail and fix</th></tr>
+<tr><td>14</td><td>No Kubernetes or Helm</td><td>The brief names both. Compose is the only orchestration. Fix: translate the compose file to manifests (kompose gives a starting point) plus a Helm chart with values for image tags and resource limits. <em>1 week.</em></td></tr>
+<tr><td>15</td><td>No image vulnerability scanning</td><td>NFR-10. No Trivy, Grype, or Snyk step in CI. Fix: add a Trivy action per service image, fail on HIGH/CRITICAL. <em>2 hours — the cheapest item here.</em></td></tr>
+<tr><td>16</td><td>Performance unverified at scale</td><td>NFR-14 (full ETSI dataset in 30 min), NFR-15 (search under 500 ms), NFR-16 (indexing under 5 min) have <strong>never been tested beyond ~11 records</strong>. Measured latencies (~15 ms search, ~30-45 ms records) are against a handful of rows and prove nothing about scale. A real ETSI ISLD export is tens of thousands of rows. Fix: generate a realistic synthetic export, run it, publish the numbers. <em>2-3 days.</em></td></tr>
+<tr><td>17</td><td>Release not derived from spec version</td><td>FR-10 asks for 3GPP release classification derived from the specification version string (e.g. <code>V17.6.0</code> → Release 17). Today <code>release_version</code> only passes through from the source, or is guessed by an LLM. Fix: a deterministic parser — this is a well-defined string rule and should never have been an LLM's job. <em>1 day.</em></td></tr>
+<tr><td>18</td><td>Patent format check is a regex</td><td>FR-07 asks for EPO normalisation rules. What exists is a jurisdiction-prefix regex plus uppercase-and-strip. It rejects genuinely malformed numbers but does not normalise kind codes, handle EP/US formatting variants, or validate check digits. Fix: adopt <code>epo-ops</code> normalisation or an equivalent library. <em>2-3 days.</em></td></tr>
+<tr><td>19</td><td>No report export</td><td>The poster shows XLSX / Word / PDF export. Only JSON over HTTP exists. Fix: add <code>GET /records/export?format=csv|xlsx</code> to <code>services/api</code>. CSV is trivial; XLSX needs openpyxl. <em>3-4 days.</em></td></tr>
+</table>
+</div></div>
+
+<div class="page-break"></div>
+<h1>Part 3 — Minor gaps and housekeeping</h1>
+
+<div class="gapcard">
+<div class="hd">20-26 · Cleanup, quality, and hygiene &nbsp;<span class="sev s3">MINOR</span></div>
+<div class="bd">
+<table style="margin:0">
+<tr><th style="width:5%">#</th><th style="width:24%">Item</th><th>Detail and fix</th></tr>
+<tr><td>20</td><td>No lint / type / coverage gate</td><td>CI runs tests only. No ruff, black, flake8, mypy, or coverage threshold — despite the codebase being written in a consistent, typed, well-documented style that would pass them easily. Fix: add a <code>quality</code> job running <code>ruff check</code> and <code>mypy</code>, plus <code>pytest --cov --cov-fail-under=80</code>. <em>4 hours.</em></td></tr>
+<tr><td>21</td><td><code>ai_agents.py</code> duplicated 4×</td><td>Verified byte-identical across ingestion, validation, indexing, and api. The rule "change one, change all" is enforced only by a comment. Fix: a CI step that diffs the four files and fails on divergence — three lines of bash, and it removes the whole class of bug. <em>1 hour.</em></td></tr>
+<tr><td>22</td><td>Dead files still present</td><td><code>Untitled.java</code> (93 lines of plain-text requirements, no Java), root <code>main.py</code> (prints one line), root <code>Dockerfile</code> (builds only that), <code>.github/workflows/hello.yml</code> (echoes "Hello", runs on every push), and <code>deliverables_audit.md</code> (a superseded duplicate of the <code>docs/</code> version). Fix: delete all five and rewrite the CI <code>build</code> job to build a real service image instead. <em>30 min.</em></td></tr>
+<tr><td>23</td><td>No LICENSE file</td><td>Every dependency is OSI open source and the project claims to be fully open source — but the project's own code carries <strong>no licence at all</strong>, which by default means all rights reserved. Fix: add an <code>Apache-2.0</code> or <code>MIT</code> LICENSE file. <em>10 minutes, and it makes the open-source claim true of the whole thing.</em></td></tr>
+<tr><td>24</td><td>Two stale documents</td><td><code>docs/OPEN_SOURCE_AUDIT.md</code> still audits the TypeScript dependencies (Vercel AI SDK, Zod, Hono) removed in the 2026-08-24 Python port, and lists Prometheus and Grafana as if they were deployed. <code>docs/architecture.md</code> is flagged by the README itself as partly aspirational. Fix: update both, or add a dated "superseded by" header. <em>2-3 hours.</em></td></tr>
+<tr><td>25</td><td>Nested repository, no outer commits</td><td><code>sep-registry-pipeline/</code> is a git repo with <strong>zero commits</strong>, containing <code>sep-pipeline/</code>, which is a separate git repo with the full history and a GitHub remote. The outer repo sees the inner one as an unstaged gitlink. Fix: either make <code>sep-pipeline/</code> a proper submodule, or drop the outer repo entirely and work in <code>sep-pipeline/</code>. As it stands, it is easy to commit into the wrong one. <em>15 minutes.</em></td></tr>
+<tr><td>26</td><td>AI is non-deterministic and unpinned</td><td>NFR-01 asks for reproducible runs. The deterministic ETL path satisfies it; the AI path does not — <code>qwen2.5:3b</code> is an unpinned floating tag and generation is not reproducible even at <code>temperature=0</code>. Fix: pin an exact model digest, and record the model name plus digest in <code>pipeline_runs.metadata</code> for every enriched run so a result can at least be attributed. <em>1 hour.</em></td></tr>
+</table>
+</div></div>
+
+<h2>Accepted limitations — deliberately not built</h2>
+
+<div class="gapcard">
+<div class="hd">27 · <code>GD-export.csv</code> is out of scope &nbsp;<span class="sev s0">ACCEPTED</span></div>
+<div class="bd"><dl>
+<dt>What</dt><dd>FR-01 names two ETSI exports: <code>ISLD-export.csv</code> (implemented) and <code>GD-export.csv</code> (not).</dd>
+<dt>Reason</dt><dd>GD covers <em>blanket</em> declarations — a company declaring it may hold essential patents against a standard, with <strong>no specific patent number</strong>. The registry's central column <code>sep_records.patent_number</code> is <code>NOT NULL</code>, so a GD-style declaration has nowhere to go in this schema.</dd>
+<dt>Assessment</dt><dd>Correctly scoped out, not overlooked. Supporting it needs a separate table and a separate concept, not a parser. <strong>Worth stating explicitly in a demo</strong> — it shows the boundary was reasoned about.</dd>
+</dl></div></div>
+
+<div class="gapcard">
+<div class="hd">Elasticsearch replaced by Manticore &nbsp;<span class="sev s0">ACCEPTED</span></div>
+<div class="bd"><dl>
+<dt>What</dt><dd>FR-15 and FR-22 name Elasticsearch. The implementation uses Manticore Search 6.3.</dd>
+<dt>Reason</dt><dd>Elasticsearch 7.11+ is licensed under SSPL / the Elastic Licence, <strong>neither of which is OSI-approved</strong>. Using it would break the project's own open-source constraint. Manticore is GPLv2/AGPLv3 and supplies everything used here: MySQL wire protocol, HTTP JSON, BM25 ranking, and native HNSW/KNN vector search.</dd>
+<dt>Assessment</dt><dd>A <strong>correct decision</strong>, not a shortfall. Read FR-15 as "an open-source full-text search engine". Taken literally, it would mandate a licence violation.</dd>
+</dl></div></div>
+
+<div class="gapcard">
+<div class="hd">The AI layer has no authority &nbsp;<span class="sev s0">ACCEPTED</span></div>
+<div class="bd"><dl>
+<dt>What</dt><dd>The smart-triggers agent recommends full_reindex / incremental / skip, and indexing ignores the answer. The failure-analysis agent recommends a re-run and can never authorise one. The over-declaration agent's verdict is recorded but never written to <code>is_overdeclaration</code>. The near-duplicate agent's findings always carry <code>requires_human_review: true</code>.</dd>
+<dt>Reason</dt><dd>Honouring <code>full_reindex</code> would let a 3-billion-parameter model TRUNCATE the live index; honouring <code>skip</code> would let it silently drop a batch a human asked for. What the agents contribute is a written rationale next to every run, not control over it.</dd>
+<dt>Assessment</dt><dd><strong>Correct by design, and the strongest governance story in the project.</strong> Present it as a feature, not a limitation.</dd>
+</dl></div></div>
+
+<div class="page-break"></div>
+<h1>Part 4 — A suggested order of work</h1>
+
+<p>Ranked by value delivered per unit of effort, not by severity alone.</p>
+
+<h3>Week 1 — cheap wins that remove real risk (about 3 days of work)</h3>
+<ol>
+<li><strong>#23</strong> Add a LICENSE file. 10 minutes; makes the open-source claim true of your own code.</li>
+<li><strong>#22</strong> Delete the five dead files and rewrite the CI build job. 30 minutes; the repo stops looking like it contains Java.</li>
+<li><strong>#15</strong> Add Trivy image scanning to CI. 2 hours; closes NFR-10 outright.</li>
+<li><strong>#21</strong> Add the four-way <code>ai_agents.py</code> diff check. 1 hour; eliminates a whole bug class.</li>
+<li><strong>#20</strong> Add ruff + mypy + a coverage gate. 4 hours; the code will very likely pass as-is.</li>
+<li><strong>#25</strong> Resolve the nested repository. 15 minutes; prevents committing into the wrong repo.</li>
+<li><strong>#5</strong> Stop publishing ports 8001-8004 to the host; change the Airflow credentials. 1 day; closes the most exploitable hole.</li>
+</ol>
+<p class="small">By the end of this week: NFR-10 closed, a critical security gap closed, and CI meaningfully stronger.</p>
+
+<h3>Weeks 2-3 — protect what exists</h3>
+<ol start="8">
+<li><strong>#4</strong> Backups and rollback (3-5 days). <em>Highest value item in this document.</em> The registry currently has no copy anywhere, and the audit log is not rebuildable.</li>
+<li><strong>#6</strong> Make DVC real (2-3 days). The S3 bucket and credentials already exist and work; this is mostly configuration.</li>
+<li><strong>#16</strong> Run a realistic-scale test (2-3 days). Three NFRs move from "unknown" to "measured", and you will find out now rather than in front of a client whether 30,000 records is fine.</li>
+</ol>
+
+<h3>Weeks 4-6 — make the data better</h3>
+<ol start="11">
+<li><strong>#9</strong> USPTO PatentsView enrichment (3-4 days). Free, no credentials, and it gives every US patent a real title, abstract, inventors, and CPC codes — which materially improves the over-declaration agent, because it would finally have real claim text.</li>
+<li><strong>#8</strong> EPO OPS enrichment (1 week). Closes FR-13, and it is the <em>only</em> correct way to populate <code>patent_family_id</code>.</li>
+<li><strong>#17</strong> and <strong>#18</strong> Deterministic release parsing and proper patent-number normalisation (3-4 days combined).</li>
+</ol>
+
+<h3>Weeks 7-9 — make it visible</h3>
+<ol start="14">
+<li><strong>#2</strong> Prometheus + Grafana OSS + Loki (1-2 weeks). Closes three NFRs and deliverable D11.</li>
+<li><strong>#3</strong> Push images to GHCR and deploy to staging (1-2 weeks).</li>
+</ol>
+
+<h3>Weeks 10+ — the two big pieces</h3>
+<ol start="16">
+<li><strong>#1</strong> The web portal (3-4 weeks). The most visible gap, and the API it needs is already finished.</li>
+<li><strong>#11/#12</strong> Claim-to-standard mapping and essentiality determination (4-6 weeks, and it depends on #8/#9). This is a project of its own — scope it separately.</li>
+</ol>
+
+<h2>What to say when someone asks "is it finished?"</h2>
+<div class="ok">
+<p style="margin-top:0"><strong>A defensible, accurate answer:</strong></p>
+<p>"The data spine is complete and tested: ingestion from the real ETSI format, schema validation,
+composite-key deduplication, over-declaration detection, derived 3GPP classification, PostgreSQL
+storage with a trigger-enforced audit trail, full-text indexing, a locked read-only API, a nine-agent
+local AI layer that degrades safely, and nightly Airflow automation — with 226 automated tests
+running in CI on every push.</p>
+<p style="margin-bottom:0">Four things are not built: <strong>a user interface</strong>,
+<strong>production monitoring</strong>, <strong>deployment and rollback</strong>, and
+<strong>automated fetching from the upstream patent databases</strong> — data is placed by hand
+today. Each of those is scoped and estimated. Nothing in the built portion is a prototype: every
+stage runs independently, every failure mode degrades rather than cascades, and every claim in this
+document has a test or a measurement behind it."</p>
+</div>
+
+<hr style="margin-top:26px;border:none;border-top:2px solid #8a1c1c">
+<p class="small" style="text-align:center;margin-top:12px">
+SEP Registry Pipeline — Gap Analysis · Generated 30 August 2026<br>
+Companion to <strong>SEP_Pipeline_Documentation.pdf</strong>
+</p>
+
+<script>
+  mermaid.initialize({ startOnLoad: true, theme: 'base' });
+</script>
+</body>
+</html>

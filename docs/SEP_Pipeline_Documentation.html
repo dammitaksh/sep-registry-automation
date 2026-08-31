@@ -1,0 +1,1257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SEP Registry Pipeline — Complete Technical Documentation</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<style>
+  @page { size: A4; margin: 16mm 14mm 18mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 10pt;
+         line-height: 1.5; color: #1a1a1a; margin: 0; }
+  h1 { font-size: 20pt; color: #0d2f5e; border-bottom: 3px solid #0d2f5e; padding-bottom: 6px;
+       margin: 0 0 14px 0; page-break-after: avoid; }
+  h2 { font-size: 15pt; color: #0d2f5e; margin: 26px 0 8px 0; padding: 5px 8px;
+       background: #eaf0f8; border-left: 5px solid #0d2f5e; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; color: #16406f; margin: 18px 0 5px 0; page-break-after: avoid; }
+  h4 { font-size: 10pt; color: #333; margin: 12px 0 4px 0; page-break-after: avoid; }
+  p { margin: 6px 0; }
+  code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.6pt;
+         background: #f2f4f7; padding: 1px 4px; border-radius: 3px; color: #9b1c31; }
+  pre { font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.2pt; background: #1e2430;
+        color: #e6e9ef; padding: 9px 11px; border-radius: 5px; overflow-x: auto;
+        line-height: 1.42; page-break-inside: avoid; margin: 7px 0; }
+  pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px 0; font-size: 8.6pt;
+          page-break-inside: auto; }
+  th { background: #0d2f5e; color: #fff; text-align: left; padding: 5px 7px; font-weight: 600;
+       border: 1px solid #0d2f5e; }
+  td { border: 1px solid #cbd3de; padding: 4px 7px; vertical-align: top; }
+  tr:nth-child(even) td { background: #f7f9fc; }
+  tr { page-break-inside: avoid; }
+  .cover { text-align: center; padding-top: 70mm; page-break-after: always; }
+  .cover h1 { font-size: 30pt; border: none; color: #0d2f5e; margin-bottom: 4px; }
+  .cover .sub { font-size: 14pt; color: #4a5a70; margin-bottom: 40px; }
+  .cover .meta { font-size: 10pt; color: #555; line-height: 2; }
+  .cover .badge { display: inline-block; background: #0d2f5e; color: #fff; padding: 6px 18px;
+                  border-radius: 20px; font-size: 10pt; margin-top: 26px; }
+  .page-break { page-break-before: always; }
+  .mermaid { text-align: center; margin: 12px 0 18px 0; page-break-inside: avoid; }
+  .mermaid svg { max-width: 100% !important; width: auto !important; height: auto !important;
+                 max-height: 205mm !important; }
+  .note { background: #fff8e6; border-left: 4px solid #e0a800; padding: 8px 11px; margin: 9px 0;
+          font-size: 9pt; page-break-inside: avoid; }
+  .ok { background: #eef8ef; border-left: 4px solid #2e7d32; padding: 8px 11px; margin: 9px 0;
+        font-size: 9pt; page-break-inside: avoid; }
+  .bad { background: #fdeeee; border-left: 4px solid #c62828; padding: 8px 11px; margin: 9px 0;
+         font-size: 9pt; page-break-inside: avoid; }
+  .filehdr { background: #16406f; color: #fff; padding: 4px 9px; border-radius: 4px 4px 0 0;
+             font-family: "Cascadia Mono", Consolas, monospace; font-size: 9pt; font-weight: 600;
+             margin-top: 14px; page-break-after: avoid; }
+  .filebody { border: 1px solid #16406f; border-top: none; border-radius: 0 0 4px 4px;
+              padding: 7px 10px; font-size: 9pt; page-break-inside: avoid; }
+  .filebody dl { margin: 0; }
+  .filebody dt { font-weight: 600; color: #16406f; float: left; width: 78px; clear: left; }
+  .filebody dd { margin-left: 84px; margin-bottom: 3px; }
+  ul, ol { margin: 5px 0 5px 0; padding-left: 20px; }
+  li { margin: 2px 0; }
+  .toc a { color: #16406f; text-decoration: none; }
+  .toc li { margin: 3px 0; }
+  .tag { display:inline-block; font-size:7.5pt; padding:1px 6px; border-radius:9px; color:#fff; }
+  .t-done { background:#2e7d32; } .t-part { background:#e0a800; } .t-gap { background:#c62828; }
+  .small { font-size: 8.5pt; color: #555; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>SEP Registry Pipeline</h1>
+  <div class="sub">Complete Technical Documentation &amp; Operations Manual</div>
+  <div class="meta">
+    <strong>Project 6 — SEP Data Lifecycle Automation</strong><br>
+    Standard Essential Patents Registry · CI/CD &amp; AI/ML Data Pipeline<br>
+    Repository: <code>sep-registry-pipeline/sep-pipeline</code><br>
+    Upstream: github.com/dammitaksh/sep-registry-automation<br>
+    Document generated: 30 August 2026
+  </div>
+  <div class="badge">100% Open Source · 11 Containers · 226 Automated Tests</div>
+</div>
+
+<h1>0. How to read this document</h1>
+<p>This document was written <strong>from the source code as it exists today</strong>, not from the
+project's older design documents. Where an older document in the repo describes something that was
+never built, this document says so explicitly rather than repeating the claim. Everything marked
+<span class="tag t-done">VERIFIED</span> was executed on this machine while writing this document.</p>
+
+<div class="toc">
+<h2>Contents</h2>
+<ol>
+  <li><strong>Executive summary</strong> — what the system is, in one page</li>
+  <li><strong>Alignment against your project brief</strong> — the two reference images, line by line</li>
+  <li><strong>Architecture</strong> — six diagrams (system, ER, sequence, AI layer, CI/CD, storage)</li>
+  <li><strong>Complete file reference</strong> — every file in the repository, its purpose, how to run it</li>
+  <li><strong>The data model</strong> — schema, derivation rules, and where every byte is stored</li>
+  <li><strong>Running the system</strong> — cold start, manual pipeline, Airflow, API</li>
+  <li><strong>The demo</strong> — exactly how to present this to a client or reviewer</li>
+  <li><strong>Testing</strong> — what runs, what it proves, verified results</li>
+  <li><strong>Open source &amp; licensing status</strong></li>
+  <li><strong>Appendix A</strong> — full environment variable reference</li>
+  <li><strong>Appendix B</strong> — HTTP endpoint reference</li>
+</ol>
+</div>
+
+<div class="page-break"></div>
+<h1>1. Executive summary</h1>
+
+<p>The SEP Registry Pipeline is a containerised, fully open-source data lifecycle system for
+<strong>Standard Essential Patent declarations</strong>. It takes patent declarations from ETSI-format
+source files, validates them against a canonical schema, derives 3GPP technology classification from
+specification numbering, detects duplicates and over-declarations, stores the result in PostgreSQL,
+indexes it into a full-text search engine, and serves it through a locked read-only REST API — with a
+nine-agent local-LLM layer that fills gaps the deterministic rules cannot and explains its own
+decisions.</p>
+
+<h3>The system in numbers</h3>
+<table>
+<tr><th>Dimension</th><th>Value</th></tr>
+<tr><td>Application services</td><td>5 FastAPI services (ingestion, validation, indexing, api, ai-agents)</td></tr>
+<tr><td>Infrastructure containers</td><td>6 (PostgreSQL, Manticore, Ollama, ollama-init, Airflow ×3 + Airflow Postgres)</td></tr>
+<tr><td>Total containers in the stack</td><td>11 long-running + 2 one-shot bootstrappers</td></tr>
+<tr><td>Language</td><td>Python 3.11, exclusively — no TypeScript, no Java, no Node runtime</td></tr>
+<tr><td>AI agents</td><td>9, in 3 layers, all LangChain chains over local Ollama models</td></tr>
+<tr><td>Models</td><td><code>qwen2.5:3b</code> (generation) + <code>nomic-embed-text</code> (embeddings) — ~2.2 GB, local</td></tr>
+<tr><td>Automated tests</td><td>226 (204 offline + 22 integration against a live stack)</td></tr>
+<tr><td>CI jobs</td><td>7 parallel jobs on every push to <code>main</code>/<code>develop</code></td></tr>
+<tr><td>External API keys required</td><td><strong>Zero.</strong> Nothing leaves the machine.</td></tr>
+<tr><td>Python source files</td><td>34 (excluding tests); 13,467 total tracked lines across the repo</td></tr>
+</table>
+
+<h3>The three design rules everything obeys</h3>
+<ol>
+<li><strong>The AI advises; it never decides.</strong> Agents fill fields the deterministic rules left
+    empty. They never overwrite a derived value, never drop a record, never set the over-declaration
+    flag, and never steer an index run. Every one of these constraints is pinned by a test.</li>
+<li><strong>The AI layer is optional.</strong> Every stage probes <code>/health</code> once per run and
+    skips its AI pass if the layer is absent. Set <code>AI_AGENTS_ENABLED=false</code>, or simply don't
+    start the containers, and every stage behaves exactly as it did before the AI layer existed.</li>
+<li><strong>Failure degrades, it does not cascade.</strong> A dead LLM returns HTTP 200 with
+    <code>fallback_used: true</code>. A bad record is rejected while the rest of the batch flows
+    through. A database constraint violation on one row is reported and skipped inside its own
+    savepoint rather than rolling back the batch.</li>
+</ol>
+
+<div class="page-break"></div>
+<h1>2. Alignment against your project brief</h1>
+
+<p>You supplied two reference images: an architecture poster ("SEP Repository Architecture") and the
+written brief ("Project 6: SEP Data Lifecycle Automation"). This section compares both, item by item,
+against what the code actually does.</p>
+
+<h2>2.1 Against the architecture poster</h2>
+
+<table>
+<tr><th style="width:22%">Poster layer</th><th style="width:30%">Poster says</th><th style="width:10%">Status</th><th>Reality in this repo</th></tr>
+
+<tr><td rowspan="3"><strong>Sources Database</strong></td>
+<td>Patent Databases (USPTO, EPO, WIPO, IPO)</td>
+<td><span class="tag t-gap">GAP</span></td>
+<td>No connector to any patent office exists. <code>docs/data_sources.md</code> documents the APIs and OAuth flows; nothing calls them.</td></tr>
+
+<tr><td>Standards Database (3GPP, ETSI specifications)</td>
+<td><span class="tag t-gap">GAP</span></td>
+<td>Specification <em>numbers</em> are parsed and classified, but no 3GPP spec text is fetched or stored. There is no claim-to-standard text corpus.</td></tr>
+
+<tr><td>ISLD Database (ETSI IPR Database)</td>
+<td><span class="tag t-part">PARTIAL</span></td>
+<td><strong>The parser is real and complete.</strong> <code>parse_etsi_csv()</code> in <code>services/ingestion/main.py</code> reads ETSI's genuine published <code>ISLD-export.csv</code> column layout (<code>IPRD_ID</code>, <code>COMP_LEGAL_NAME</code>, <code>LICD_REC_CONDI_FLAG</code>, <code>ETPR_ACRONYM</code>…). What is missing is <em>automated download</em> — ipr.etsi.org returns HTTP 403 to scripted fetches, so the export file is placed on disk by hand. <code>GD-export.csv</code> is deliberately out of scope: it carries blanket declarations with no patent number, and <code>sep_records.patent_number</code> is <code>NOT NULL</code>.</td></tr>
+
+<tr><td rowspan="2"><strong>Data Engineering Layer</strong></td>
+<td>Data Ingestion: ETSI metadata extraction, ISLD worksheet prep</td>
+<td><span class="tag t-done">DONE</span></td>
+<td><code>services/ingestion</code> (port 8001). Reads JSON fixtures and ETSI CSV in one pass, normalises both into one internal shape, lands each record as an individual JSON document in the raw zone, records the run in <code>pipeline_runs</code>, writes a JSONL audit line, and optionally archives to S3.</td></tr>
+
+<tr><td>Data Processing: cleaning, normalisation, hyperlink updating, data fetching</td>
+<td><span class="tag t-part">PARTIAL</span></td>
+<td>Cleaning ✔, formatting/normalisation ✔ (Pydantic + <code>derive_fields()</code>), <code>source_url</code> construction ✔. <strong>"Required data fetching" is the gap</strong> — there is no EPO/USPTO bibliographic lookup (FR-13/FR-14).</td></tr>
+
+<tr><td><strong>SEP Database Management</strong></td>
+<td>Stores processed metadata · document reference · logs and user details · MySQL + JDBC</td>
+<td><span class="tag t-part">PARTIAL</span></td>
+<td>Storage ✔ (<code>sep_records</code>), logs ✔ (<code>audit_log</code> via a database trigger, plus <code>pipeline_runs</code>). <strong>"User details" do not exist</strong> — there is no user or role table anywhere. The database is <strong>PostgreSQL 15, not MySQL</strong>, and access is psycopg3, not JDBC — a deliberate stack decision, not an omission (see <code>SEP_Tech_Stack_Decision.md</code>).</td></tr>
+
+<tr><td rowspan="4"><strong>SEP Essentiality Determination</strong></td>
+<td>NLP &amp; ML processing (tokenisation, normalisation)</td>
+<td><span class="tag t-part">PARTIAL</span></td>
+<td>Done by an LLM rather than a classical NLP stack. There is no tokeniser, no trained model, no training pipeline.</td></tr>
+
+<tr><td>Semantic analysis: text embeddings, similarity, relevance score</td>
+<td><span class="tag t-done">DONE</span></td>
+<td>Real. <code>nomic-embed-text</code> embeddings + cosine similarity power the deduplication agent; the semantic-search agent produces genuine relevance scores over a Manticore shortlist.</td></tr>
+
+<tr><td>Claim-to-standard mapping (patent claims ↔ standard sections)</td>
+<td><span class="tag t-gap">GAP</span></td>
+<td><strong>This is the biggest architectural gap.</strong> The over-declaration agent reasons about a patent <em>abstract</em> against a specification <em>number</em>. It has never seen the specification's text, because no 3GPP spec text is ingested. True claim-to-section mapping needs a standards corpus that does not exist in this repo.</td></tr>
+
+<tr><td>Essentiality determination: Essential / Potential / Non-Essential</td>
+<td><span class="tag t-part">PARTIAL</span></td>
+<td>What exists is a binary <code>is_overdeclaration</code> flag set by a deterministic rule (same patent declared against specs in more than one 3GPP series), plus an advisory LLM second opinion that is recorded but never written to the flag. There is no three-way essentiality verdict and no confidence-calibrated classifier.</td></tr>
+
+<tr><td rowspan="2"><strong>Web Portal Dashboard</strong></td>
+<td>UI: patent search, standard selection, claim mapping viewer</td>
+<td><span class="tag t-gap">GAP</span></td>
+<td><strong>No user interface of any kind exists.</strong> There is not a single HTML, CSS, JS, or template file in the repository. The API that a UI would consume is complete and documented; the UI itself has not been started.</td></tr>
+
+<tr><td>Interactive dashboard: results, analytics charts, downloadable reports, export</td>
+<td><span class="tag t-gap">GAP</span></td>
+<td>No charts, no report generation, no XLSX/DOCX/PDF export. JSON over HTTP is the only output format.</td></tr>
+</table>
+
+<div class="note"><strong>Honest summary of the poster comparison:</strong> the left-to-right data
+spine — sources → ingestion → processing → database → search — is built, tested, and running. The two
+ends are not: <strong>automated source acquisition</strong> at the top, and the <strong>web portal
+dashboard</strong> at the bottom. The middle "Essentiality Determination" box is half-built: the
+semantic machinery is real, the claim-to-standard mapping it would need is absent.</div>
+
+<h2>2.2 Against the written brief (Project 6)</h2>
+
+<table>
+<tr><th style="width:34%">Brief requirement</th><th style="width:10%">Status</th><th>Evidence</th></tr>
+
+<tr><td>Data ingestion from ETSI IPR, patent databases, 3GPP specs</td><td><span class="tag t-part">PARTIAL</span></td>
+<td>ETSI ISLD format ✔ (parser verified end-to-end). Patent databases and 3GPP specs ✘.</td></tr>
+
+<tr><td>Validation, deduplication, enrichment (metadata tagging, over-declaration clearance, 3GPP release classification)</td><td><span class="tag t-done">DONE</span></td>
+<td>All four exist in <code>services/validation/main.py</code>: Pydantic schema validation, composite-key dedup (<code>patent_number</code> + <code>specification_number</code>), AI metadata tagging, rule-based over-declaration flagging, and series→generation classification. 81 unit tests.</td></tr>
+
+<tr><td>Version control of datasets using Git or DVC</td><td><span class="tag t-gap">GAP</span></td>
+<td><strong>DVC is initialised but inert.</strong> <code>.dvc/config</code> points at the placeholder remote <code>s3://your-bucket/path</code>; there is no <code>dvc.yaml</code> and zero pipeline stages. The CI job runs <code>dvc repro || echo "No DVC pipeline stages defined yet"</code> — it passes by doing nothing.</td></tr>
+
+<tr><td>Trigger-based workflows for transforming, indexing, deploying data</td><td><span class="tag t-part">PARTIAL</span></td>
+<td>Airflow schedules ingest→validate→index nightly with retries ✔. Git-push-triggered pipeline runs ✘. Deploy ✘.</td></tr>
+
+<tr><td>Integration with frontend/UI and search engines (Manticore, Elasticsearch)</td><td><span class="tag t-part">PARTIAL</span></td>
+<td>Manticore 6.3 integration is complete and tested ✔. Frontend integration ✘ (no frontend).</td></tr>
+
+<tr><td>CI/CD: GitHub Actions, GitLab CI, Jenkins</td><td><span class="tag t-part">PARTIAL</span></td>
+<td>GitHub Actions with 7 jobs ✔. <strong>CI only — no CD.</strong> Nothing is deployed, no image is pushed to a registry.</td></tr>
+
+<tr><td>Containers &amp; orchestration: Docker, Kubernetes, Helm</td><td><span class="tag t-part">PARTIAL</span></td>
+<td>Docker + Compose ✔ (multi-stage builds, non-root users, healthchecks throughout). <strong>No Kubernetes manifests, no Helm chart.</strong></td></tr>
+
+<tr><td>Workflow automation: custom Python pipelines</td><td><span class="tag t-done">DONE</span></td>
+<td>The entire pipeline is custom Python; Airflow DAG in <code>dags/sep_pipeline_dag.py</code>.</td></tr>
+
+<tr><td>Monitoring &amp; logging: Prometheus, Grafana, ELK</td><td><span class="tag t-gap">GAP</span></td>
+<td><strong>None of the three exist.</strong> No <code>/metrics</code> endpoint, no dashboards, no log shipper. Observability today is: the <code>pipeline_runs</code> table, the <code>audit_log</code> table, and JSONL audit files inside Docker volumes.</td></tr>
+
+<tr><td>Data governance, access control, audit logging</td><td><span class="tag t-part">PARTIAL</span></td>
+<td>Audit logging ✔ (enforced by a PostgreSQL trigger, not application code — it cannot be bypassed). Access control is a <strong>single shared API key</strong>, not RBAC; there are no users or roles.</td></tr>
+
+<tr><td>Rollback mechanisms and backup routines</td><td><span class="tag t-gap">GAP</span></td>
+<td><strong>Neither exists.</strong> No release tagging, no rollback script, no <code>pg_dump</code> schedule, no index snapshot routine.</td></tr>
+
+<tr><td>Infrastructure as code (Terraform, Ansible)</td><td><span class="tag t-gap">GAP</span></td>
+<td><strong>Zero <code>.tf</code> files, no <code>terraform/</code> directory, no playbooks</strong> — despite Terraform being named in the project's own tech-stack table.</td></tr>
+
+<tr><td>Document architecture, dataflow diagrams, operating procedures</td><td><span class="tag t-done">DONE</span></td>
+<td>This document, plus the six Mermaid sources now in <code>docs/diagrams/</code>, plus the existing <code>DEMO_RUNBOOK.md</code>, <code>flow.md</code>, <code>AIRFLOW_SETUP.md</code>, and <code>decisions.md</code>.</td></tr>
+</table>
+
+<div class="ok"><strong>Verdict.</strong> The brief's core deliverable — "an automated DevOps pipeline
+for SEP data lifecycle stages" — <strong>exists and works</strong>. What is missing clusters into four
+named areas: <strong>observability</strong>, <strong>deployment/IaC</strong>, <strong>dataset
+versioning</strong>, and <strong>the user interface</strong>. Those are enumerated with effort
+estimates in the companion document, <em>SEP_Pipeline_Gap_Analysis.pdf</em>.</div>
+
+<div class="page-break"></div>
+<h1>3. Architecture</h1>
+
+<p>All six diagrams below are generated from Mermaid sources now committed at
+<code>docs/diagrams/*.mmd</code>, so they can be regenerated or edited without touching this document.</p>
+
+<h2>3.1 System architecture</h2>
+<p class="small">Source: <code>docs/diagrams/01_system_architecture.mmd</code>. Dotted arrows are
+best-effort calls that may fail without affecting the run. Thick arrows are the Airflow control path.</p>
+<pre class="mermaid">
+flowchart TB
+  subgraph SRC["SOURCES (files on disk today, no live connectors)"]
+    F1["services/ingestion/fixtures/*.json<br/>6 JSON declarations"]
+    F2["services/ingestion/fixtures/etsi_csv/*.csv<br/>real ETSI ISLD-export layout"]
+  end
+  subgraph ETL["DATA ENGINEERING LAYER (FastAPI services)"]
+    ING["ingestion :8001<br/>POST /ingest"]
+    VAL["validation :8002<br/>POST /validate"]
+    IDX["indexing :8003<br/>POST /index"]
+  end
+  subgraph STORE["STORAGE"]
+    RAW[("raw_data volume<br/>/app/data/raw/*.json")]
+    PROC[("processed_data volume<br/>/app/data/processed/*.json")]
+    PG[("PostgreSQL 15<br/>sep_records / audit_log / pipeline_runs")]
+    MAN[("Manticore 6.3<br/>index: sep_records")]
+    S3[("AWS S3 optional<br/>raw/run_id/*.json")]
+  end
+  subgraph AI["AI AGENT LAYER (optional, best-effort)"]
+    AGT["ai-agents :8004<br/>9 LangChain agents"]
+    OLL["ollama :11434<br/>qwen2.5:3b + nomic-embed-text"]
+  end
+  subgraph SERVE["SERVING"]
+    API["api :8000<br/>read-only REST, X-API-Key"]
+  end
+  subgraph ORCH["ORCHESTRATION"]
+    AF["Airflow 2.7.3 :8081<br/>sep_pipeline_orchestration<br/>daily 02:00 UTC"]
+  end
+  F1 --> ING
+  F2 --> ING
+  ING --> RAW
+  ING -.optional.-> S3
+  RAW --> VAL
+  VAL --> PROC
+  VAL --> PG
+  PROC --> IDX
+  IDX --> MAN
+  PG --> API
+  MAN --> API
+  ING -.drift check.-> AGT
+  VAL -.gap fill.-> AGT
+  IDX -.rationale.-> AGT
+  API -.re-rank.-> AGT
+  AGT --> OLL
+  AF ==>|POST| ING
+  AF ==>|POST| VAL
+  AF ==>|POST| IDX
+</pre>
+
+<div class="page-break"></div>
+<h2>3.2 Entity-relationship diagram — PostgreSQL registry</h2>
+<p class="small">Source: <code>docs/diagrams/02_er_diagram.mmd</code>. Authoritative DDL:
+<code>db/init.sql</code>, applied automatically on the first PostgreSQL container boot.</p>
+<pre class="mermaid">
+erDiagram
+  SEP_RECORDS {
+    serial    id PK
+    varchar   declaration_id "NOT NULL UNIQUE"
+    varchar   patent_number "NOT NULL"
+    varchar   patent_family_id "EPO INPADOC id - never AI filled"
+    varchar   declarant_company "NOT NULL"
+    varchar   declarant_company_id
+    varchar   standard_project "default 3GPP"
+    varchar   specification_number
+    integer   specification_series "derived"
+    varchar   technology_generation "derived 2G-5G"
+    varchar   release_version
+    varchar   licensing_terms "default FRAND"
+    date      declaration_date
+    date      publication_date
+    date      patent_filing_date
+    date      patent_grant_date
+    varchar   status "active withdrawn superseded"
+    varchar   normalization_status "un-normalized or ai-enriched"
+    boolean   is_overdeclaration "set by rules only"
+    varchar   patent_legal_status
+    text      patent_title
+    text      patent_abstract
+    text_arr  inventors
+    text_arr  cpc_codes
+    text_arr  family_members
+    text      source_url
+    varchar   source_file
+    varchar   pipeline_version
+    timestamp created_at
+    timestamp updated_at
+  }
+  AUDIT_LOG {
+    serial    id PK
+    varchar   table_name "NOT NULL"
+    integer   record_id FK "sep_records.id"
+    varchar   action "INSERT UPDATE DELETE"
+    jsonb     old_values
+    jsonb     new_values
+    varchar   changed_by "default pipeline"
+    timestamp changed_at
+  }
+  PIPELINE_RUNS {
+    serial    id PK
+    varchar   run_id "NOT NULL UNIQUE"
+    timestamp started_at
+    timestamp completed_at
+    varchar   status "running success failed"
+    varchar   stage "ingestion validation indexing"
+    integer   records_input
+    integer   records_output
+    integer   records_failed
+    text      error_message
+    varchar   dvc_version "holds PIPELINE_VERSION"
+    jsonb     metadata
+  }
+  SEP_RECORDS ||--o{ AUDIT_LOG : "trg_sep_audit writes one row per change"
+</pre>
+
+<div class="note"><strong>Note on the ER relationship.</strong> <code>audit_log.record_id</code> is a
+logical foreign key, not a declared one — it is deliberately left unconstrained so that a
+<code>DELETE</code> on <code>sep_records</code> can still be logged after the row is gone.
+<code>pipeline_runs</code> has no foreign key to either table: it is a run ledger, keyed by
+<code>run_id</code>, correlated to records only through the audit files.</div>
+
+<div class="page-break"></div>
+<h2>3.3 Pipeline sequence — one full run</h2>
+<p class="small">Source: <code>docs/diagrams/03_pipeline_sequence.mmd</code>.</p>
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant OP as Operator / Airflow
+  participant I as ingestion 8001
+  participant V as validation 8002
+  participant X as indexing 8003
+  participant A as ai-agents 8004
+  participant PG as PostgreSQL
+  participant M as Manticore
+  OP->>I: POST /ingest
+  I->>I: load_source_records - JSON + ETSI CSV
+  I->>I: write /app/data/raw/{id}.json
+  I->>PG: INSERT pipeline_runs stage=ingestion
+  I->>A: POST /devops/data-drift
+  A-->>I: drift verdict - advisory only
+  I-->>OP: 200 read / written / failed
+  OP->>V: POST /validate
+  V->>V: Pydantic SEPRecord validation
+  V->>V: derive_fields - series to generation
+  V->>V: deduplicate on composite key
+  V->>V: flag_overdeclarations
+  V->>A: /enrichment/* (empty fields only)
+  A-->>V: filled fields and findings
+  V->>V: write /app/data/processed/*.json
+  V->>PG: upsert sep_records per-row savepoint
+  PG->>PG: trg_sep_audit writes audit_log row
+  V-->>OP: 200 valid / rejected / skipped
+  OP->>X: POST /index
+  X->>A: POST /devops/smart-triggers - advisory
+  X->>M: CREATE TABLE IF NOT EXISTS then /replace
+  X->>M: FLUSH RAMCHUNK
+  X->>PG: INSERT pipeline_runs stage=indexing
+  X-->>OP: 200 records_indexed
+</pre>
+
+<div class="page-break"></div>
+<h2>3.4 The AI agent layer</h2>
+<p class="small">Source: <code>docs/diagrams/04_ai_agent_layer.mmd</code>. Every agent funnels through
+one shared degradation gate in <code>agents/shared/llm.py</code>, which is why no agent can ever
+return a 5xx.</p>
+<pre class="mermaid">
+flowchart LR
+  subgraph L1["LAYER 1 - AI_Enrichment (validation calls these)"]
+    A1["/enrichment/classification<br/>fills technology_generation"]
+    A2["/enrichment/metadata-tagging<br/>fills release_version"]
+    A3["/enrichment/over-declaration<br/>advisory suspicion"]
+    A4["/enrichment/deduplication<br/>cosine similarity on embeddings"]
+  end
+  subgraph L2["LAYER 2 - AI_DevOps"]
+    B1["/devops/data-drift<br/>ingestion"]
+    B2["/devops/smart-triggers<br/>indexing"]
+    B3["/devops/failure-analysis<br/>indexing, on error"]
+  end
+  subgraph L3["LAYER 3 - AI_Search (api calls these)"]
+    C1["/search/semantic-search<br/>re-ranks Manticore shortlist"]
+    C2["/search/smart-ranking<br/>composite score + rationale"]
+  end
+  GATE["agents/shared/llm.py<br/>execute_with_fallback<br/>races chain vs FALLBACK_TIMEOUT_MS"]
+  OK["model output<br/>fallback_used = false"]
+  FB["deterministic fallback<br/>fallback_used = true<br/>still HTTP 200 + audit line"]
+  A1 --> GATE
+  A2 --> GATE
+  A3 --> GATE
+  A4 --> GATE
+  B1 --> GATE
+  B2 --> GATE
+  B3 --> GATE
+  C1 --> GATE
+  C2 --> GATE
+  GATE -->|success| OK
+  GATE -->|timeout, refused, bad schema| FB
+</pre>
+
+<div class="page-break"></div>
+<h2>3.5 CI/CD topology</h2>
+<p class="small">Source: <code>docs/diagrams/05_cicd.mmd</code>.</p>
+<pre class="mermaid">
+flowchart TB
+  PUSH["push to main or develop<br/>or PR to main"] --> J
+  subgraph J["GitHub Actions - SEP Pipeline CI (7 parallel jobs)"]
+    J1["ingestion-tests<br/>34 offline"]
+    J2["validation-tests<br/>81 offline"]
+    J3["api-tests<br/>43 offline"]
+    J4["indexing-tests<br/>14 offline"]
+    J5["ai-agents-tests<br/>32 offline<br/>Ollama at a dead port"]
+    J6["integration-tests<br/>22 vs a real compose stack"]
+    J7["build<br/>root image + dvc repro"]
+  end
+  J --> GREEN["all green - but NO deploy step exists"]
+</pre>
+
+<div class="page-break"></div>
+<h2>3.6 Storage map — where every byte lives</h2>
+<p class="small">Source: <code>docs/diagrams/06_storage_map.mmd</code>.</p>
+<pre class="mermaid">
+flowchart LR
+  subgraph HOST["Host - your repo checkout"]
+    H1["services/ingestion/fixtures/<br/>source declarations"]
+    H2["db/init.sql<br/>applied on first Postgres boot only"]
+    H3["dags/<br/>mounted read-only into Airflow"]
+    H4[".env<br/>gitignored secrets"]
+  end
+  subgraph VOL["Docker named volumes - erased only by 'down -v'"]
+    V1["raw_data at /app/data/raw"]
+    V2["processed_data at /app/data/processed"]
+    V3["pipeline_logs - JSONL audit per service"]
+    V4["ai_agents_logs"]
+    V5["pgdata - PostgreSQL"]
+    V6["manticore_data - search index"]
+    V7["ollama_cache - 2.2GB of models"]
+    V8["airflow_pg_data, airflow_logs, airflow_plugins"]
+  end
+  subgraph EXT["External - optional"]
+    E1["S3 bucket - RAW_DATA_S3_BUCKET"]
+  end
+  H1 --> V1
+  V1 --> V2
+  V2 --> V5
+  V2 --> V6
+  V1 -.-> E1
+  H2 --> V5
+  H3 --> V8
+</pre>
+<div class="page-break"></div>
+<h1>4. Complete file reference</h1>
+
+<p>Every file in the repository, excluding <code>venv/</code>, <code>.git/</code>,
+<code>__pycache__/</code>, and <code>.pytest_cache/</code>. Each entry gives the file's purpose, its
+role in the system, and how to exercise it.</p>
+
+<div class="ok"><strong>Cleanup performed while writing this document:</strong> six empty directories
+were removed — <code>data/</code>, <code>data/raw/</code>, <code>data/processed/</code>,
+<code>data/external/</code>, <code>notebooks/</code>, and <code>src/</code>. They were leftovers from
+the pre-Docker scaffold. Nothing referenced them: every service writes to <code>/app/data/…</code>
+<em>inside its container</em>, backed by a Docker named volume, and creates the path itself with
+<code>mkdir(parents=True, exist_ok=True)</code> at startup. Git does not track empty directories, so
+no history or configuration changed.</div>
+
+<h2>4.1 Repository root — orchestration &amp; configuration</h2>
+
+<div class="filehdr">docker-compose.yml &nbsp;·&nbsp; 482 lines &nbsp;·&nbsp; THE most important file in the repo</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>Defines all 13 containers, their build contexts, ports, volumes, environment, healthchecks, and — critically — their <strong>boot order</strong>.</dd>
+<dt>Key idea</dt><dd>Boot order is enforced by <code>condition: service_healthy</code>, never by sleep timers. Chain: <code>postgres</code>+<code>manticore</code> healthy → <code>ingestion</code> → <code>validation</code> → <code>indexing</code>. Separately <code>ollama</code> healthy → <code>ollama-init</code> (pulls 2.2 GB of models, exits 0) → <code>ai-agents</code>.</dd>
+<dt>Security</dt><dd>Uses <code>${POSTGRES_USER:?…}</code> syntax with <strong>no fallback default</strong> for credentials and <code>API_KEY</code>. <code>docker compose up</code> fails loudly before starting anything if <code>.env</code> is missing (NFR-06).</dd>
+<dt>Design note</dt><dd>The four pipeline services call <code>ai-agents</code> at runtime but deliberately do <strong>not</strong> <code>depends_on</code> it — the agent layer waits on a 2.2 GB model pull, and the pipeline must be usable long before that finishes.</dd>
+<dt>Run</dt><dd><code>docker compose config</code> to validate · <code>docker compose up --build -d</code> to start · <code>docker compose ps</code> to inspect</dd>
+</dl></div>
+
+<div class="filehdr">.env &nbsp;·&nbsp; 69 lines &nbsp;·&nbsp; gitignored, REQUIRED</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>The real, live secrets and configuration Compose auto-loads. Contains real AWS credentials for the S3 archival bucket, the Postgres password, and the API key.</dd>
+<dt>Safety</dt><dd><span class="tag t-done">VERIFIED</span> Correctly excluded from git — <code>.gitignore</code> carries <code>.env</code> and <code>.env.*</code> with a <code>!.env.example</code> exception, and <code>git ls-files</code> confirms it has never been tracked. It is also in <code>.dockerignore</code>, so it is never baked into an image.</dd>
+<dt>Contains</dt><dd><code>AWS_*</code> + <code>RAW_DATA_S3_BUCKET=sep-pipeline-raw-1102</code> (region ap-south-1), <code>POSTGRES_*</code>, <code>API_KEY</code>, all AI tuning knobs.</dd>
+</dl></div>
+
+<div class="filehdr">.env.example &nbsp;·&nbsp; 111 lines</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>The committed template and the de-facto configuration reference. Every variable is documented inline with <em>why</em> it exists and what happens if it is unset.</dd>
+<dt>Run</dt><dd><code>cp .env.example .env</code> then fill in the PostgreSQL block and generate an API key: <code>python -c "import secrets; print(secrets.token_urlsafe(32))"</code></dd>
+</dl></div>
+
+<div class="filehdr">.gitignore · .dockerignore · .dvcignore</div>
+<div class="filebody"><dl>
+<dt>.gitignore</dt><dd>Excludes <code>venv/</code>, <code>__pycache__/</code>, <code>node_modules/</code> (kept as a guard after the 2026-08-24 TypeScript→Python port), all <code>.env*</code> except the example, <code>*.log</code>, the DVC cache, and the two scratch files <code>deliverables_audit.md</code> and <code>Untitled.java</code>.</dd>
+<dt>.dockerignore</dt><dd>Keeps <code>venv/</code>, <code>.git/</code>, <code>data/</code>, and <code>.env</code> out of every build context — this is what stops secrets being baked into images.</dd>
+<dt>.dvcignore</dt><dd>Stock template, no custom patterns.</dd>
+</dl></div>
+
+<div class="filehdr">Dockerfile (root) &nbsp;·&nbsp; 10 lines &nbsp;·&nbsp; VESTIGIAL</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>Builds a Python 3.11 image that runs the root <code>main.py</code>. It exists only so the CI <code>build</code> job has something to build.</dd>
+<dt>Status</dt><dd><span class="tag t-gap">DEAD WEIGHT</span> It is not part of the running stack — every real service has its own multi-stage Dockerfile under <code>services/</code>. Safe to delete along with <code>main.py</code> once the CI job is rewritten.</dd>
+</dl></div>
+
+<div class="filehdr">main.py (root) &nbsp;·&nbsp; 5 lines &nbsp;·&nbsp; VESTIGIAL</div>
+<div class="filebody"><dl>
+<dt>Content</dt><dd>Prints <code>"SEP Pipeline Initialized"</code> and exits. Nothing imports it.</dd>
+<dt>Why it survives</dt><dd>The CI <code>build</code> job runs <code>python main.py</code> as its smoke test.</dd>
+</dl></div>
+
+<div class="filehdr">requirements.txt (root) &nbsp;·&nbsp; 25 pinned packages</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>A fully pinned snapshot (fastapi, pydantic, pandas, numpy, uvicorn, requests…) used only by the root CI build job. <strong>Not</strong> what any service installs — each service has its own <code>requirements.txt</code>.</dd>
+</dl></div>
+
+<div class="filehdr">Untitled.java &nbsp;·&nbsp; 93 lines &nbsp;·&nbsp; MISNAMED SCRATCH FILE</div>
+<div class="filebody"><dl>
+<dt>Reality</dt><dd>Contains <strong>no Java</strong>. It is a plain-text paste of the requirements document, identical in substance to <code>docs/requirements.md</code>. Almost certainly an accidental save from an editor.</dd>
+<dt>Status</dt><dd><span class="tag t-gap">DELETE</span> Already gitignored. Recommend removing it from the working tree — it is confusing to any reviewer who greps the repo for languages.</dd>
+</dl></div>
+
+<div class="filehdr">deliverables_audit.md &nbsp;·&nbsp; 157 lines &nbsp;·&nbsp; SUPERSEDED DUPLICATE</div>
+<div class="filebody"><dl>
+<dt>Status</dt><dd>An older, shorter copy of <code>docs/DELIVERABLES_AUDIT.md</code>. Gitignored. The <code>docs/</code> version is the current one; this one should be deleted to avoid two documents disagreeing.</dd>
+</dl></div>
+
+<h3>Markdown documentation at the root</h3>
+<table>
+<tr><th style="width:26%">File</th><th style="width:8%">Lines</th><th>What it is and whether to trust it</th></tr>
+<tr><td><code>README.md</code></td><td>116</td><td>The entry point. Service/port table, quick-start commands, a "where to read next" index, and per-suite test commands. <strong>Accurate.</strong></td></tr>
+<tr><td><code>DEMO_RUNBOOK.md</code></td><td>491</td><td>The real operations manual: prerequisites, port list, cold-start timings, expected output for every command, and a troubleshooting table. <strong>The single most useful file for actually running the system.</strong></td></tr>
+<tr><td><code>flow.md</code></td><td>593</td><td>A line-number-level map of what calls what, in what order. The README itself flags this as the accurate map, in preference to <code>docs/architecture.md</code>. <strong>Trust this.</strong></td></tr>
+<tr><td><code>decisions.md</code></td><td>961</td><td>Dated engineering decision log — every significant choice with its rationale and the evidence that drove it. The largest document in the repo and the best explanation of <em>why</em> anything is the way it is.</td></tr>
+<tr><td><code>AIRFLOW_SETUP.md</code></td><td>272</td><td>Airflow-specific setup, including the <code>AIRFLOW_HOME</code> permission trap that broke the first implementation (custom home path → root-owned dirs → UID 50000 webserver crash).</td></tr>
+<tr><td><code>P4_IMPLEMENTATION_SUMMARY.md</code></td><td>167</td><td>Write-up of the Airflow orchestration work (phase P4). Historical.</td></tr>
+<tr><td><code>SEP_Tech_Stack_Decision.md</code></td><td>99</td><td>Justification for each stack choice. The key one: <strong>Manticore over Elasticsearch</strong>, because Elasticsearch 7.11+ is SSPL/Elastic-licensed and therefore not OSI open source.</td></tr>
+</table>
+
+<h2>4.2 <code>db/</code> — the schema</h2>
+
+<div class="filehdr">db/init.sql &nbsp;·&nbsp; 173 lines</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>The complete PostgreSQL schema. Mounted into the container at <code>/docker-entrypoint-initdb.d/init.sql</code>, so PostgreSQL applies it automatically <strong>on first boot only</strong>.</dd>
+<dt>Creates</dt><dd>3 tables (<code>sep_records</code> with 30 columns, <code>audit_log</code>, <code>pipeline_runs</code>), 9 indexes including a GIN full-text index over title+abstract, 2 PL/pgSQL functions, and 2 triggers.</dd>
+<dt>The important part</dt><dd>Trigger <code>trg_sep_audit</code> fires <code>AFTER INSERT OR UPDATE OR DELETE</code> on <code>sep_records</code> and writes before/after JSONB snapshots into <code>audit_log</code>. Because it lives in the database, application code <em>cannot bypass it</em> — that is the compliance argument for NFR-09.</dd>
+<dt>Constraint that shapes the pipeline</dt><dd><code>CONSTRAINT uq_patent_spec UNIQUE (patent_number, specification_number)</code>. This is why <code>validation</code> must deduplicate on that composite key <em>before</em> writing — otherwise one duplicate takes the whole batch down.</dd>
+<dt>Caution</dt><dd>Editing this file has <strong>no effect on an existing database</strong>. To re-apply: <code>docker compose down -v</code> (destroys all volumes, including the 2.2 GB Ollama model cache) or apply the change as a manual migration.</dd>
+</dl></div>
+
+<h2>4.3 <code>services/ingestion/</code> — port 8001</h2>
+
+<div class="filehdr">services/ingestion/main.py &nbsp;·&nbsp; 402 lines</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>Lands source declarations into the raw zone as individual JSON documents, records the run, and optionally archives to S3.</dd>
+<dt>Endpoints</dt><dd><code>GET /health</code> · <code>POST /ingest?ai=true|false</code> · <code>GET /records</code> · <code>GET /records/{declaration_id}</code></dd>
+<dt>Key functions</dt><dd>
+  <code>parse_etsi_csv()</code> — reads ETSI's real published <code>ISLD-export.csv</code> column layout and maps it to the internal shape. <code>LICD_REC_CONDI_FLAG</code> Y/N maps to FRAND/Unknown (not "Other" — a withheld commitment is unknown, not a different scheme).<br>
+  <code>load_source_records()</code> — merges JSON fixtures and CSV exports into one list.<br>
+  <code>batch_profile()</code> — computes record volume, null rate, and a declarant-distribution hash <em>in Python, not by the model</em> (an LLM asked to count nulls would be slower and wrong).<br>
+  <code>historical_baseline()</code> — queries the last 20 successful ingest runs for a rolling mean/stddev; returns <code>None</code> until at least 2 exist, so no drift comparison is made against noise.<br>
+  <code>upload_to_s3()</code> — best-effort archival copy. Never raises; a dead bucket cannot fail a run.<br>
+  <code>ai_detect_drift()</code> — Layer 2 agent call, advisory only.</dd>
+<dt>Rejection rule</dt><dd>Only one: a record with no <code>declaration_id</code> is dropped. Field-level rejection is validation's job, for both source formats alike.</dd>
+<dt>Run standalone</dt><dd><code>cd services/ingestion &amp;&amp; pip install -r requirements.txt &amp;&amp; python main.py</code></dd>
+<dt>Run in the stack</dt><dd><code>curl -X POST "http://localhost:8001/ingest?ai=false"</code></dd>
+</dl></div>
+
+<div class="filehdr">services/ingestion/ai_agents.py &nbsp;·&nbsp; 82 lines &nbsp;·&nbsp; DUPLICATED VERBATIM IN ALL 4 PIPELINE SERVICES</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>The best-effort HTTP client for the agent layer. <span class="tag t-done">VERIFIED</span> byte-identical across <code>ingestion</code>, <code>validation</code>, <code>indexing</code>, and <code>api</code>.</dd>
+<dt>Why duplicated</dt><dd>Each service builds from its own Docker context with its own <code>requirements.txt</code>; there is no shared package. The file's own docstring states the rule: <em>"Keep the four copies identical — change one, change all."</em></dd>
+<dt>The contract it enforces</dt><dd><strong>The AI layer can never fail a pipeline stage.</strong> Every call is wrapped, timed out, and returns <code>None</code> on any problem. A caller that gets <code>None</code> carries on exactly as it did before the AI layer existed.</dd>
+<dt>Three functions</dt><dd><code>ai_enabled()</code> — URL configured AND flag on. <code>agents_reachable()</code> — one cheap 3-second liveness probe <em>per stage run</em>, so a dead agent layer costs one timeout, not one per record. <code>call_agent(path, payload)</code> — POST, 180 s ceiling, returns parsed body or <code>None</code>.</dd>
+<dt>Maintenance risk</dt><dd><span class="tag t-part">WATCH</span> Four copies that must stay in sync, enforced only by a comment. No test asserts they are identical.</dd>
+</dl></div>
+
+<div class="filehdr">services/ingestion/fixtures/</div>
+<div class="filebody"><dl>
+<dt>etsi_isld_sample.json</dt><dd>137 lines · 6 hand-built SEP declarations covering the happy path plus deliberate defects: one with an empty <code>patent_number</code> (proves FR-06 null rejection), one duplicate composite key (proves FR-08 dedup), and two patents declared across different 3GPP series (proves FR-12 over-declaration). Fields include real-looking titles, abstracts, inventors, CPC codes, and INPADOC family ids.</dd>
+<dt>etsi_csv/ISLD-export-sample.csv</dt><dd>6 lines · 5 rows in ETSI's <strong>genuine published column layout</strong>: <code>IPRD_ID, IPRD_REFERENCE, COMP_LEGAL_NAME, IPR_COMP_ID, IPRD_SIGNATURE_DATE, Reflected Date, LICD_REC_CONDI_FLAG, ETPR_ACRONYM, Standard, Patent Number</code>. Declarants are Huawei, Samsung, ZTE. Includes one row with a blank patent number and one duplicate patent across two series — the same defect classes as the JSON fixture, which is how the test suite proves both source formats behave identically.</dd>
+<dt>Replacing with real data</dt><dd>Drop a real <code>ISLD-export.csv</code> downloaded from ipr.etsi.org into the <code>etsi_csv/</code> directory and rebuild the ingestion image. No code change needed.</dd>
+</dl></div>
+
+<div class="filehdr">services/ingestion/tests/</div>
+<div class="filebody"><dl>
+<dt>test_ingestion.py</dt><dd>497 lines · 34 tests · covers FR-01 (both source formats), FR-03 (raw zone + S3 archival), FR-04 (audit logging), FR-26 (independently testable).</dd>
+<dt>conftest.py</dt><dd>106 lines · pytest fixtures — temp raw zones, fake S3 clients, stub agent responses.</dd>
+<dt>Run</dt><dd><code>cd services/ingestion &amp;&amp; pytest tests/ -v</code> — offline, no Docker, no DB, no Ollama.</dd>
+<dt>Verified</dt><dd><span class="tag t-done">34 passed in 11.96s</span></dd>
+</dl></div>
+
+<div class="filehdr">services/ingestion/Dockerfile · requirements.txt</div>
+<div class="filebody"><dl>
+<dt>Dockerfile</dt><dd>63 lines · Two-stage build (<code>builder</code> compiles into a venv, <code>runtime</code> copies only the venv — no gcc in the final image). Creates a non-root <code>appuser</code> (UID 1000), pre-creates and chowns <code>/app/data/*</code> so the mounted named volumes inherit correct ownership, and declares an HTTP <code>HEALTHCHECK</code> against <code>/health</code>.</dd>
+<dt>requirements.txt</dt><dd>fastapi, uvicorn, pydantic, psycopg[binary], <strong>boto3</strong> (only this service needs it), requests, pytest, pytest-mock, httpx2.</dd>
+</dl></div>
+
+<h2>4.4 <code>services/validation/</code> — port 8002 · the heart of the system</h2>
+
+<div class="filehdr">services/validation/main.py &nbsp;·&nbsp; 604 lines &nbsp;·&nbsp; largest service file</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>Enforces the canonical schema, derives fields, deduplicates, flags over-declarations, runs the AI enrichment pass, writes the processed zone, and upserts into PostgreSQL.</dd>
+<dt>Endpoints</dt><dd><code>GET /health</code> · <code>POST /validate?ai=true|false</code> · <code>GET /status</code></dd>
+<dt>The <code>SEPRecord</code> Pydantic model</dt><dd>Mirrors <code>db/init.sql</code> field for field. Three custom validators: patent number must match <code>^(EP|US|CN|KR|JP|WO|DE|GB|FR)[0-9]{5,}[A-Z0-9]*$</code> after uppercasing and stripping spaces; <code>licensing_terms</code> must be one of FRAND / FRAND-RF / Other / Unknown; <code>status</code> one of active / withdrawn / superseded.</dd>
+<dt><code>derive_fields()</code></dt><dd>Parses the two-digit series out of the specification number and maps it: <code>{45,51}→2G, {25,34}→3G, {36,37}→4G, {38}→5G</code>. This is the "derived intelligence" the source data never contains.</dd>
+<dt><code>deduplicate()</code></dt><dd>Collapses records sharing <code>(patent_number, specification_number)</code> — first occurrence wins, the rest are reported as skipped. Required because the DB enforces that pair as UNIQUE.</dd>
+<dt><code>flag_overdeclarations()</code></dt><dd>A patent declared against specs in more than one series is flagged. Deterministic, re-derivable by hand, and <strong>never set by an agent</strong>.</dd>
+<dt><code>ai_enrich()</code></dt><dd>The Layer 1 pass, with four constraints stated in code: (1) gap-filling only — an agent runs for a field only where the rules left it empty; (2) advisory findings stay advisory; (3) bounded work — at most <code>AI_ENRICHMENT_MAX_RECORDS</code> (default 25) records; (4) only fields the text can support. Constraint 4 exists because a live run once had the model write <code>patent_family_id: "TS 38.321"</code> — the specification number in an EPO INPADOC family-id column. That column is now never AI-filled.</dd>
+<dt><code>ai_near_duplicates()</code></dt><dd>Embedding-based semantic dedup over the first 10 records, catching declarations of the same invention under <em>different</em> patent numbers — which the exact composite-key pass structurally cannot see. Filters out any id the shortlist did not contain (a real defect: the model once invented one) and de-duplicates symmetric pairs.</dd>
+<dt><code>upsert_records()</code></dt><dd>Each row runs inside its own <code>conn.transaction()</code> savepoint, so a constraint violation on one record is reported and skipped rather than rolling back the batch (NFR-13).</dd>
+<dt>Run</dt><dd><code>curl -X POST "http://localhost:8002/validate?ai=false"</code> — the <code>?ai=false</code> matters: a full AI pass was measured at <strong>275 seconds for 11 records</strong> on CPU.</dd>
+</dl></div>
+
+<div class="filehdr">services/validation/tests/</div>
+<div class="filebody"><dl>
+<dt>test_validation.py</dt><dd>591 lines · schema validation, null checks, patent-format rules, dedup (including explicit <em>false-positive</em> coverage — records sharing only part of the composite key must not collide), over-declaration (same series via different exact specs must not be flagged), and <code>TestSourceFormatParity</code>, which proves offline what the integration suite proves live: JSON-shaped and CSV-shaped records behave identically, separately and mixed in one batch.</dd>
+<dt>test_ai_enrichment.py</dt><dd>392 lines · pins the AI Layer 1 contract: the model fills gaps only, never overwrites a derived value, never drops a record, never sets the over-declaration flag.</dd>
+<dt>conftest.py</dt><dd>91 lines · fixtures.</dd>
+<dt>Verified</dt><dd><span class="tag t-done">81 passed in 38.44s</span></dd>
+</dl></div>
+
+<h2>4.5 <code>services/indexing/</code> — port 8003</h2>
+
+<div class="filehdr">services/indexing/main.py &nbsp;·&nbsp; 351 lines</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>Pushes validated records from the processed zone into Manticore Search and exposes control-plane query endpoints.</dd>
+<dt>Endpoints</dt><dd><code>GET /health</code> · <code>POST /index?ai=true|false</code> · <code>GET /search?q=&amp;limit=</code> · <code>GET /candidates?q=&amp;top_k=</code> · <code>GET /stats</code></dd>
+<dt><code>doc_id()</code></dt><dd>Stable positive 48-bit integer derived from SHA-1 of the declaration id — so re-indexing the same record replaces rather than duplicates it (FR-19).</dd>
+<dt><code>ensure_index()</code></dt><dd><code>CREATE TABLE IF NOT EXISTS sep_records (…)</code> against Manticore's HTTP SQL interface. Idempotent.</dd>
+<dt>Immediate searchability</dt><dd>After the batch, issues <code>FLUSH RAMCHUNK</code> so documents are queryable instantly (FR-20).</dd>
+<dt><code>ai_index_decision()</code></dt><dd>Asks the smart-triggers agent whether the batch warrants a full reindex — and then <strong>ignores the answer entirely</strong>, by design. Honouring <code>full_reindex</code> would let a 3B model TRUNCATE the live index; honouring <code>skip</code> would let it silently drop a batch. What the agent contributes is a written rationale next to every run, not control over it.</dd>
+<dt><code>ai_diagnose_failure()</code></dt><dd>On a Manticore failure, attaches a plain-language root-cause reading to the 503 response body.</dd>
+<dt>Partial failure</dt><dd>Per-document; a rejected document is collected into <code>failures[]</code> and the rest still index.</dd>
+<dt>Verified tests</dt><dd><span class="tag t-done">14 passed in 0.80s</span></dd>
+</dl></div>
+
+<h2>4.6 <code>services/api/</code> — port 8000 · the public face</h2>
+
+<div class="filehdr">services/api/main.py &nbsp;·&nbsp; 431 lines</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>Read-only REST query layer. Reads <strong>directly</strong> from PostgreSQL and Manticore — it does not proxy through the pipeline services' control-plane endpoints, and <strong>there is no route in the entire service that can modify a record</strong> (NFR-08).</dd>
+<dt>Endpoints</dt><dd><code>GET /health</code> (open) · <code>GET /records</code> · <code>GET /records/{declaration_id}</code> · <code>GET /search</code> · <code>GET /search/semantic</code> — all four data routes require <code>X-API-Key</code>.</dd>
+<dt><code>require_api_key()</code></dt><dd>Fails <strong>closed</strong>: an unconfigured <code>API_KEY</code> returns 503, a present-but-wrong key returns 401 — deliberately different codes so a caller can distinguish "server misconfigured" from "you are not authorised". Uses <code>secrets.compare_digest()</code> to avoid a timing side-channel.</dd>
+<dt><code>build_records_query()</code></dt><dd>A <strong>pure function</strong> — no I/O — so the SQL-building logic is unit-testable without a database. Filters are parameterised; the sort column can't be parameterised in SQL, so only four hardcoded expressions from a whitelist are ever interpolated. Unknown or empty filters are silently dropped rather than erroring.</dd>
+<dt>Filters (FR-16)</dt><dd><code>company</code> (ILIKE partial — declared names are long and inconsistent), <code>standard</code>, <code>release</code>, <code>technology</code>, <code>status</code> (all exact).</dd>
+<dt>Sorting (FR-17)</dt><dd><code>declaration_date</code>, <code>family_size</code> (<code>array_length(family_members,1)</code>), <code>patent_number</code>, <code>declarant_company</code>.</dd>
+<dt><code>GET /search/semantic</code></dt><dd>Layer 3. Retrieval is <em>always</em> Manticore's — the LLM only reorders a shortlist it was handed and never sees the full index. Re-ranked ids are validated against the shortlist actually sent (defence against the model inventing a patent, which it did once). If the agent layer is off or falls back, it returns the same rows <code>GET /search</code> would, in Manticore's order, and says so in the <code>ai</code> block.</dd>
+<dt>Health philosophy</dt><dd>Always 200; backend reachability is reported <em>inside</em> the payload rather than gating liveness — going unhealthy (and being restarted by Docker) every time Postgres hiccups would make an outage worse.</dd>
+<dt>Verified tests</dt><dd><span class="tag t-done">43 passed in 26.77s</span> (<code>test_api.py</code> 399 lines + <code>test_semantic_search.py</code> 276 lines)</dd>
+</dl></div>
+
+<h2>4.7 <code>services/ai-agents/</code> — port 8004 · nine agents</h2>
+
+<div class="filehdr">services/ai-agents/main.py &nbsp;·&nbsp; 215 lines</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>FastAPI app exposing all nine agents. Every endpoint has an identical shape: validate input (Pydantic, 400 on bad input) → race the LangChain chain against a timeout → on success return model output with <code>fallback_used=false</code>; on <em>any</em> error return the deterministic fallback with <code>fallback_used=true</code> and <strong>HTTP 200</strong>.</dd>
+<dt>Startup smoke test</dt><dd><code>run_ollama_smoke_test()</code> queries <code>/api/tags</code> and <code>sys.exit(1)</code>s if either required model is missing. Deliberately redundant with <code>ollama-init</code>: a container started against an empty model store would serve nothing but fallbacks while looking perfectly healthy.</dd>
+<dt><code>GET /config</code></dt><dd>Reports the host, base URL, both model names, the timeout, and the framework. This is what lets a demo <em>prove</em> a response came from real inference rather than reading container logs.</dd>
+<dt>Endpoints</dt><dd>4 × <code>/enrichment/*</code>, 3 × <code>/devops/*</code>, 2 × <code>/search/*</code>, plus <code>/health</code> and <code>/config</code>.</dd>
+</dl></div>
+
+<div class="filehdr">services/ai-agents/agents/shared/llm.py &nbsp;·&nbsp; 214 lines &nbsp;·&nbsp; the most important file in the AI layer</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>One place owns model clients, the timeout race, the fallback contract, and the fallback audit log — so degradation behaviour can never drift between agents.</dd>
+<dt><code>ollama_base_url()</code></dt><dd>Strips the historical <code>/api</code> suffix from <code>OLLAMA_HOST</code>. The suffix dates from the TypeScript era (that provider appended paths verbatim); the Python <code>ollama</code> client appends <code>/api/…</code> itself, so without stripping, every request would hit <code>/api/api/chat</code> → 404. Stripping at read time keeps every existing <code>.env</code> valid unchanged.</dd>
+<dt><code>structured_chain()</code></dt><dd>Composes <code>ChatPromptTemplate | ChatOllama.with_structured_output(schema, method="json_schema")</code>. The <code>json_schema</code> method makes Ollama compile the schema to a GBNF grammar and <em>constrain decoding</em> — without it, a 3B model is merely asked for JSON and then validated, which fails often enough to make fallback the common case. Record text is always passed as prompt <em>variables</em>, never spliced into the template, because a patent abstract containing braces would otherwise be re-parsed as a placeholder.</dd>
+<dt><code>normalize_unit_interval()</code></dt><dd>Fixes a real, subtle defect. Ollama's schema→GBNF compiler <strong>drops numeric bounds</strong>, so a <code>ge=0, le=1</code> field constraint does not constrain decoding — it only rejects at parse time. Observed live: the model answered <code>confidence: 95</code> meaning 95%, and a correct answer was thrown away as a fallback. This helper rescales 0-10 and 0-100 ranges down, then clamps.</dd>
+<dt><code>execute_with_fallback()</code></dt><dd>The single degradation gate. Races the call against <code>FALLBACK_TIMEOUT_MS</code>; every failure mode — timeout, connection refused, schema-invalid output — collapses to the same outcome: the fallback, audited, returned with 200.</dd>
+<dt><code>log_audit_fallback()</code></dt><dd>Appends one JSON line per fallback. Never raises.</dd>
+</dl></div>
+
+<h3>The nine agents</h3>
+<table>
+<tr><th style="width:20%">File</th><th style="width:8%">Lines</th><th style="width:12%">Model</th><th>What it does · fallback behaviour</th></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">Layer 1 — AI_Enrichment (called by <code>validation</code>)</td></tr>
+<tr><td><code>enrichment/classification.py</code></td><td>67</td><td>qwen2.5:3b</td><td>Picks <code>standard_project</code>, <code>technology_generation</code>, <code>licensing_terms</code> from strict <code>Literal</code> enums. Fallback: 3GPP / Unknown / FRAND.</td></tr>
+<tr><td><code>enrichment/metadata_tagging.py</code></td><td>70</td><td>qwen2.5:3b</td><td>Extracts standard project, release version, technology area, family id from free text. <strong>Validation deliberately discards the family id</strong> — see §4.4. Fallback: Unknown / Unclassified / confidence 0.</td></tr>
+<tr><td><code>enrichment/over_declaration.py</code></td><td>74</td><td>qwen2.5:3b</td><td>Assesses whether claim language actually covers essential features. Returns a suspicion flag, confidence, triggering snippet, and reasoning — all advisory. Fallback: not suspected, confidence 0.</td></tr>
+<tr><td><code>enrichment/deduplication.py</code></td><td>89</td><td>nomic-embed-text</td><td><strong>The only agent that never calls the chat model.</strong> Embeds target + candidates, compares cosine similarity against a threshold. Cheapest and the only <em>reproducible</em> agent — same records in, same scores out. Every match is pinned <code>requires_human_review: true</code>; it can never auto-merge.</td></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">Layer 2 — AI_DevOps</td></tr>
+<tr><td><code>devops/data_drift.py</code></td><td>78</td><td>qwen2.5:3b</td><td>Interprets a batch's computed statistics against the rolling baseline. The numbers are computed in Python; the model's job is to say what changed, not to derive it.</td></tr>
+<tr><td><code>devops/smart_triggers.py</code></td><td>63</td><td>qwen2.5:3b</td><td>Recommends full_reindex / incremental / skip. Fallback: <code>incremental</code> — the safe default. Indexing records the answer and ignores it.</td></tr>
+<tr><td><code>devops/failure_analysis.py</code></td><td>70</td><td>qwen2.5:3b</td><td>Plain-language root cause + which stage to re-run. <code>requires_human_confirmation</code> is <strong>pinned true on every code path, model output included</strong> — it recommends a re-run, it never authorises one.</td></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">Layer 3 — AI_Search (called by <code>api</code>)</td></tr>
+<tr><td><code>search/semantic_search.py</code></td><td>169</td><td>both</td><td>The only agent using both models: embeds the query, then LLM-re-ranks the Manticore shortlist. Re-ranking is confined to that shortlist — the LLM never scores the full index.</td></tr>
+<tr><td><code>search/smart_ranking.py</code></td><td>148</td><td>qwen2.5:3b</td><td>Composite score from similarity (0.5) + recency (0.3) + essentiality (0.2), with a natural-language explanation. <strong>Its fallback is not a placeholder</strong> — it is the same weighted formula computed deterministically, so losing the LLM costs the explanation, not the ranking.</td></tr>
+</table>
+
+<div class="filehdr">services/ai-agents/demo.py &nbsp;·&nbsp; 235 lines</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>Calls all nine agents in sequence, in-process (no server, no container needed), and tallies live-vs-fallback responses.</dd>
+<dt>Run live</dt><dd><code>cd services/ai-agents &amp;&amp; python demo.py</code> — real inference. Responses with <code>fallback_used: false</code> are genuine model output.</dd>
+<dt>Run offline</dt><dd><code>python demo.py --offline</code> — points Ollama at a closed port on purpose. <strong>Every response will be a fallback.</strong> This proves resilience, never model capability. Never present this as your AI demo.</dd>
+</dl></div>
+
+<div class="filehdr">services/ai-agents/tests/ · pytest.ini</div>
+<div class="filebody"><dl>
+<dt>test_api.py</dt><dd>158 lines · endpoint shapes, input validation, the 400-vs-200 boundary.</dd>
+<dt>test_fallback.py</dt><dd>151 lines · the degradation contract, with <code>OLLAMA_HOST</code> pointed at a closed port.</dd>
+<dt>pytest.ini</dt><dd><code>asyncio_mode = auto</code> — required because every agent is an async coroutine.</dd>
+<dt>What these do NOT test</dt><dd><span class="tag t-part">BY DESIGN</span> Model quality. That needs a real 2.2 GB pull and belongs in a manual run, not on every push.</dd>
+<dt>Verified</dt><dd><span class="tag t-done">32 passed in 10.51s</span></dd>
+</dl></div>
+
+<h2>4.8 <code>dags/</code> — Airflow orchestration</h2>
+
+<div class="filehdr">dags/sep_pipeline_dag.py &nbsp;·&nbsp; 112 lines</div>
+<div class="filebody"><dl>
+<dt>DAG id</dt><dd><code>sep_pipeline_orchestration</code> · schedule <code>0 2 * * *</code> (02:00 UTC daily) · <code>catchup=False</code> · <code>max_active_runs=1</code></dd>
+<dt>What it does</dt><dd>Three <code>SimpleHttpOperator</code> tasks calling <strong>exactly the same HTTP endpoints a human would</strong>: <code>ingest &gt;&gt; validate &gt;&gt; index</code>. The services needed no changes and remain independently runnable (FR-26).</dd>
+<dt>Retries</dt><dd>3 attempts, 60 s delay, exponential backoff — sized for transient causes only. A 400 ("raw zone is empty") is deterministic and will correctly fail all three attempts, because it means the previous stage produced nothing.</dd>
+<dt>Timeouts</dt><dd>ingest 10 min · validate <strong>30 min</strong> (the slowest stage by far: four enrichment agents per record on CPU) · index 15 min.</dd>
+<dt>Connections</dt><dd>Supplied as <code>AIRFLOW_CONN_SEP_*</code> environment variables in <code>docker-compose.yml</code>, so there is no manual "create three connections in the UI" step and nothing to recreate after <code>down -v</code>.</dd>
+<dt><code>SEP_PIPELINE_AI</code></dt><dd>Set <code>false</code> and every task appends <code>?ai=false</code> — a fast, fully deterministic run.</dd>
+<dt><code>_summarise()</code></dt><dd>A <code>response_filter</code> that prints each stage's own JSON run summary into the Airflow task log, so the counts are visible per run in the UI rather than only "HTTP 200".</dd>
+<dt>Run</dt><dd>UI at <a>http://localhost:8081</a> (admin/admin) — unpause the DAG and press play. Or: <code>docker compose exec airflow-scheduler airflow dags trigger sep_pipeline_orchestration</code></dd>
+</dl></div>
+
+<h2>4.9 <code>demo/</code> — the presentation scripts</h2>
+
+<div class="filehdr">demo/client_demo.sh &nbsp;·&nbsp; 268 lines &nbsp;·&nbsp; RUN THIS FOR YOUR DEMO</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>A self-pacing, 11-act guided demo. Each act prints what it is about to prove, runs real commands against the real stack, then waits for Enter. <strong>Nothing is mocked or pre-recorded.</strong></dd>
+<dt>Flags</dt><dd><code>--fast</code> skips the two AI acts (~6 min total) · <code>--act 5</code> jumps to act 5</dd>
+<dt>The clever part</dt><dd>It fires a <em>real</em> AI classification call in the background at minute zero and reveals the answer in act 8, around minute six. On a 4-CPU box that call takes 60-140 s; running it live in front of an audience is two minutes of dead air, and from cold it can exceed the agent's own 150 s budget and fall back — which reads to a client as "the AI did not work". <strong>The inference is entirely genuine; only its start time is moved.</strong></dd>
+<dt>Also</dt><dd>Stops the Airflow webserver + scheduler during the AI acts (they roughly double inference time on a constrained box: 65 s vs ~158 s measured) and restores them in act 10 via a trap.</dd>
+<dt>Run</dt><dd><code>bash demo/client_demo.sh</code> from the <code>sep-pipeline/</code> directory.</dd>
+</dl></div>
+
+<div class="filehdr">demo/warmup.sh &nbsp;·&nbsp; 88 lines &nbsp;·&nbsp; RUN THIS 10 MINUTES BEFORE</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>Loads the model into memory before the audience arrives. Measured on a 4-CPU / 3.5 GiB box: cold + Airflow running <strong>&gt;180 s (exceeds budget)</strong>; warm + Airflow running ~158 s (right on the edge); warm + Airflow paused <strong>~65 s (comfortable)</strong>.</dd>
+<dt>Timing</dt><dd>Ollama unloads an idle model after ~5 minutes, so warming up an hour early does not help. <strong>Ten minutes before is right.</strong></dd>
+<dt>On failure</dt><dd>Prints three concrete remedies: raise Docker RAM to 8 GB+/6 CPUs, raise <code>FALLBACK_TIMEOUT_MS</code> to 300000, or run the demo with <code>--fast</code>.</dd>
+</dl></div>
+
+<h2>4.10 <code>tests/integration/</code></h2>
+
+<div class="filehdr">tests/integration/test_pipeline_e2e.py &nbsp;·&nbsp; 272 lines · 22 tests</div>
+<div class="filebody"><dl>
+<dt>Purpose</dt><dd>Drives the <strong>real running stack</strong> over real HTTP across service boundaries — real Postgres, real Manticore, no mocks. Asserts the exact deterministic outcomes the runbook documents by hand: dedup, over-declaration flagging across both source formats, rejection, and the API reflecting all of it. Four of the 22 prove the AI layer is genuinely optional on a live stack.</dd>
+<dt>Prerequisite</dt><dd>The stack must already be up.</dd>
+<dt>Run</dt><dd><code>export API_KEY=$(grep '^API_KEY=' .env | cut -d= -f2)</code><br><code>pip install -r tests/integration/requirements.txt</code><br><code>pytest tests/integration -v</code></dd>
+<dt>Status</dt><dd><span class="tag t-part">NOT RE-VERIFIED</span> in this session — Docker Desktop was not running on this machine while this document was written. The five offline suites were all executed and all passed.</dd>
+</dl></div>
+
+<h2>4.11 <code>.github/workflows/</code></h2>
+
+<div class="filehdr">.github/workflows/pipeline.yml &nbsp;·&nbsp; 231 lines · 7 jobs</div>
+<div class="filebody"><dl>
+<dt>Triggers</dt><dd>push to <code>main</code> or <code>develop</code>; pull requests to <code>main</code>.</dd>
+<dt>Jobs 1-5</dt><dd>One offline unit-test job per service. Each installs only that service's <code>requirements.txt</code> and runs its own suite — no Docker, no database.</dd>
+<dt>Job 6 (integration-tests)</dt><dd>Writes a CI <code>.env</code> inline, brings up <strong>only the core services</strong> with <code>--wait --wait-timeout 180</code>, runs the suite, dumps logs on failure, and always tears down with <code>down -v</code>. <code>ollama</code>/<code>ai-agents</code> are deliberately excluded: pulling 2.2 GB adds ~10 minutes to every run for behaviour this job does not test. <code>AI_AGENTS_ENABLED=false</code> is set explicitly so no stage burns a probe timeout discovering that.</dd>
+<dt>Job 7 (build)</dt><dd>Installs the root requirements, runs <code>python main.py</code>, builds the root Docker image, and runs <code>dvc repro || echo "No DVC pipeline stages defined yet"</code> — which is a no-op today.</dd>
+<dt>Missing</dt><dd><span class="tag t-gap">GAP</span> No lint job, no type check, no coverage gate, no container image scan, no registry push, no deploy.</dd>
+</dl></div>
+
+<div class="filehdr">.github/workflows/hello.yml &nbsp;·&nbsp; 24 lines · OBSOLETE</div>
+<div class="filebody"><dl>
+<dt>What it does</dt><dd>Echoes "Hello from SEP CI Pipeline" and prints a Python string. A week-3 smoke test that was never removed.</dd>
+<dt>Status</dt><dd><span class="tag t-gap">DELETE</span> It runs on every single push and proves nothing that <code>pipeline.yml</code> does not.</dd>
+</dl></div>
+
+<h2>4.12 <code>docs/</code></h2>
+<table>
+<tr><th style="width:28%">File</th><th style="width:8%">Lines</th><th>Purpose · trustworthiness</th></tr>
+<tr><td><code>data_schema.md</code></td><td>229</td><td>The canonical record schema — Python class + SQL DDL + field derivation rules. <strong>Mounted read-only into the validation container</strong> at <code>/app/docs/data_schema.md</code>, and <code>GET :8002/health</code> reports whether it is readable. Accurate.</td></tr>
+<tr><td><code>data_sources.md</code></td><td>195</td><td>Catalogue of ETSI IPR, EPO OPS, USPTO PatentsView, and 3GPP — including the real ISLD column layout the parser implements, and the OAuth flows that would be needed for the unimplemented connectors. Accurate as a <em>research</em> document.</td></tr>
+<tr><td><code>architecture.md</code></td><td>253</td><td><span class="tag t-part">PARTLY ASPIRATIONAL</span> The README itself warns that this describes intent rather than reality in places. <code>flow.md</code> is the accurate map.</td></tr>
+<tr><td><code>ai_agent_integration.md</code></td><td>169</td><td>The three-layer AI design and, importantly, what the agents are <em>not</em> allowed to do. Rewritten 2026-08-24 when the integration was actually built (it had previously described an integration that did not exist).</td></tr>
+<tr><td><code>requirements.md</code></td><td>127</td><td>The original FR/NFR/deliverables document — 26 functional requirements, 16 non-functional, 12 deliverables. <strong>Note it names Elasticsearch and Terraform</strong>, both of which the project moved away from or never built; treat it as the original brief, not a status report.</td></tr>
+<tr><td><code>acceptance_criteria.md</code></td><td>174</td><td>Testable pass criteria for all 12 deliverables. Useful as a checklist; several criteria (Terraform validate, Elasticsearch cluster info) reference things that no longer apply.</td></tr>
+<tr><td><code>DELIVERABLES_AUDIT.md</code></td><td>255</td><td>The prior evidence-based audit, dated 2026-08-24. Detailed and candid, including a full write-up of six AI defects found and fixed. Superseded on scope by this document but still the best record of the AI debugging history.</td></tr>
+<tr><td><code>OPEN_SOURCE_AUDIT.md</code></td><td>—</td><td>Licence audit of every component. <span class="tag t-part">PARTLY STALE</span> — it still lists the TypeScript dependencies (Vercel AI SDK, Zod, Hono) that were removed in the Python port, and Prometheus/Grafana which were never added. Its Elasticsearch→Manticore reasoning remains correct and important.</td></tr>
+<tr><td><code>diagrams/*.mmd</code></td><td>6 files</td><td><span class="tag t-done">NEW</span> The Mermaid sources for every diagram in this document.</td></tr>
+</table>
+
+<h2>4.13 Remaining configuration files</h2>
+<table>
+<tr><th style="width:28%">File</th><th>Purpose</th></tr>
+<tr><td><code>.dvc/config</code></td><td>DVC remote pointer. <span class="tag t-gap">INERT</span> — set to the literal placeholder <code>s3://your-bucket/path</code>. There is no <code>dvc.yaml</code> and zero stages, so DVC tracks nothing.</td></tr>
+<tr><td><code>.dvc/.gitignore</code></td><td>Excludes <code>config.local</code> and <code>tmp/</code>. Auto-generated by <code>dvc init</code>.</td></tr>
+<tr><td><code>.vscode/settings.json</code></td><td>Enables pytest discovery in VS Code. Harmless; arguably should not be committed.</td></tr>
+<tr><td><code>services/ai-agents/.dockerignore</code></td><td>Per-service build exclusions.</td></tr>
+<tr><td><code>services/*/tests/__init__.py</code></td><td>Empty package markers so pytest resolves imports consistently.</td></tr>
+</table>
+<div class="page-break"></div>
+<h1>5. The data model &amp; where everything is stored</h1>
+
+<h2>5.1 The journey of one record</h2>
+<table>
+<tr><th style="width:14%">Stage</th><th style="width:28%">Location</th><th>Form</th></tr>
+<tr><td>Source</td><td><code>services/ingestion/fixtures/</code> (host, baked into the image)</td><td>JSON array, or ETSI CSV rows</td></tr>
+<tr><td>Raw zone</td><td>volume <code>raw_data</code> → <code>/app/data/raw/{declaration_id}.json</code></td><td>One JSON file per declaration, plus injected <code>_ingested_at</code>, <code>_run_id</code>, <code>_pipeline_version</code></td></tr>
+<tr><td>Archive (optional)</td><td>S3 <code>s3://{bucket}/{prefix}{run_id}/{declaration_id}.json</code></td><td>Identical JSON. Write-only — nothing reads it back.</td></tr>
+<tr><td>Processed zone</td><td>volume <code>processed_data</code> → <code>/app/data/processed/{declaration_id}.json</code></td><td>The validated, derived, enriched <code>SEPRecord</code> serialised by Pydantic. Underscore-prefixed metadata is stripped.</td></tr>
+<tr><td>Registry</td><td>PostgreSQL <code>sep_records</code></td><td>One row, 30 columns. Upserted <code>ON CONFLICT (declaration_id)</code>.</td></tr>
+<tr><td>Change history</td><td>PostgreSQL <code>audit_log</code></td><td>One row per INSERT/UPDATE/DELETE with full before/after JSONB — written by a trigger.</td></tr>
+<tr><td>Run ledger</td><td>PostgreSQL <code>pipeline_runs</code></td><td>One row per stage execution: counts in/out/failed, status, timings.</td></tr>
+<tr><td>Search index</td><td>Manticore index <code>sep_records</code></td><td>Flattened document; arrays joined to comma-separated strings; booleans to 0/1; id = SHA-1-derived 48-bit int.</td></tr>
+<tr><td>Audit files</td><td>volumes <code>pipeline_logs</code>, <code>ai_agents_logs</code></td><td>JSON Lines, one event per line, per service.</td></tr>
+</table>
+
+<h2>5.2 Derived fields — the value the pipeline adds</h2>
+<p>The source data never contains these. They are computed, and they are what makes the registry more
+than a file store.</p>
+<table>
+<tr><th style="width:22%">Field</th><th style="width:22%">Derived from</th><th>Rule</th></tr>
+<tr><td><code>specification_series</code></td><td><code>specification_number</code></td><td>Regex <code>(\d{2})\.</code> — "TS 38.331" → 38</td></tr>
+<tr><td><code>technology_generation</code></td><td><code>specification_series</code></td><td>45,51→2G · 25,34→3G · 36,37→4G · 38→5G</td></tr>
+<tr><td><code>is_overdeclaration</code></td><td>the whole batch</td><td>A patent declared against specs in more than one series is flagged. Cross-record, not per-record.</td></tr>
+<tr><td><code>licensing_terms</code> (CSV path)</td><td><code>LICD_REC_CONDI_FLAG</code></td><td>Y → FRAND · N → Unknown (deliberately not "Other")</td></tr>
+<tr><td><code>source_url</code> (CSV path)</td><td><code>IPRD_ID</code></td><td><code>https://ipr.etsi.org/declaration/{IPRD_ID}</code></td></tr>
+<tr><td><code>normalization_status</code></td><td>the AI pass</td><td>Set to <code>ai-enriched</code> only if an agent actually filled a field</td></tr>
+<tr><td><code>pipeline_version</code></td><td>env</td><td>Stamped on every record for provenance</td></tr>
+</table>
+
+<h2>5.3 Volume lifecycle — read this before you run <code>down</code></h2>
+<div class="bad"><strong><code>docker compose down -v</code> destroys everything</strong>, including
+<code>ollama_cache</code>. That forces a fresh 2.2 GB model download on the next start, turning a
+one-minute boot into a 25-minute one. Use plain <code>docker compose down</code> unless you
+specifically want a clean database. The CI job uses <code>-v</code> on purpose; you usually should
+not.</div>
+<table>
+<tr><th style="width:26%">Volume</th><th style="width:18%">Survives <code>down</code></th><th>Contents</th></tr>
+<tr><td><code>pgdata</code></td><td>Yes</td><td>The entire registry. <code>db/init.sql</code> only runs when this is empty.</td></tr>
+<tr><td><code>manticore_data</code></td><td>Yes</td><td>Search index. Rebuildable — just re-run <code>POST /index</code>.</td></tr>
+<tr><td><code>raw_data</code> / <code>processed_data</code></td><td>Yes</td><td>The two data zones. Rebuildable from fixtures.</td></tr>
+<tr><td><code>pipeline_logs</code> / <code>ai_agents_logs</code></td><td>Yes</td><td>JSONL audit trail. <strong>Not rebuildable</strong> — this is the only copy.</td></tr>
+<tr><td><code>ollama_cache</code></td><td>Yes</td><td>2.2 GB of models. Expensive to lose.</td></tr>
+<tr><td><code>airflow_pg_data</code> / <code>airflow_logs</code> / <code>airflow_plugins</code></td><td>Yes</td><td>Airflow metadata DB and task logs.</td></tr>
+</table>
+
+<h3>Inspecting a volume</h3>
+<pre><code>docker compose exec ingestion ls -la /app/data/raw
+docker compose exec validation cat /app/data/logs/validation_audit.log | tail -5
+docker compose exec postgres psql -U sep_user -d sep_registry -c "SELECT COUNT(*) FROM sep_records;"
+docker compose exec manticoresearch mysql -h127.0.0.1 -P9306 -e "SELECT COUNT(*) FROM sep_records;"</code></pre>
+
+<div class="page-break"></div>
+<h1>6. Running the system</h1>
+
+<h2>6.1 Prerequisites</h2>
+<table>
+<tr><th style="width:34%">Requirement</th><th>Check</th></tr>
+<tr><td>Docker Desktop running</td><td><code>docker info</code> must print a Server version</td></tr>
+<tr><td>~12 GB free disk</td><td>Images ~6 GB + models ~2.2 GB + volumes</td></tr>
+<tr><td>Internet on first run only</td><td>Pulls images and Ollama models</td></tr>
+<tr><td>Ports free</td><td>5432, 5433, 8000-8004, 8081, 9306, 9308, 9312, 11434</td></tr>
+<tr><td>Python 3.11 (for tests only)</td><td>The stack itself needs nothing but Docker</td></tr>
+</table>
+
+<h2>6.2 Cold start</h2>
+<pre><code>cd sep-pipeline
+cp .env.example .env          # REQUIRED — compose fails loudly without it
+# edit .env: set POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB and generate an API_KEY
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+
+docker compose up --build -d</code></pre>
+
+<p><strong>First run takes roughly 25 minutes.</strong> Breakdown: image pulls 3-6 min (the Ollama
+image alone is 3.1 GB) · service builds ~8 min (five pip installs) · databases healthy ~20 s ·
+the ingestion→validation→indexing chain 30-70 s (health-gated, not timed) · <code>ollama-init</code>
+pulling models 5-7 min. Subsequent starts with warm cache: <strong>under a minute.</strong></p>
+
+<pre><code>docker compose ps -a</code></pre>
+<p>Every service must say <code>(healthy)</code>. <code>ollama-init</code> and
+<code>airflow-init</code> showing <code>Exited (0)</code> is <strong>success</strong>, not failure —
+they are one-shot bootstrappers.</p>
+
+<h2>6.3 Driving the pipeline by hand</h2>
+<pre><code># 1. Ingest — reads JSON fixtures + ETSI CSV into the raw zone
+curl -s -X POST "http://localhost:8001/ingest?ai=false" | python -m json.tool
+
+# 2. Validate — schema, derive, dedup, over-declaration, upsert to Postgres
+curl -s -X POST "http://localhost:8002/validate?ai=false" | python -m json.tool
+
+# 3. Index — push the processed zone into Manticore
+curl -s -X POST "http://localhost:8003/index?ai=false" | python -m json.tool
+
+# 4. Query — the public API (needs the key)
+export API_KEY=$(grep '^API_KEY=' .env | cut -d= -f2)
+curl -s -H "X-API-Key: $API_KEY" \
+  "http://localhost:8000/records?technology=5G&sort_by=declaration_date&sort_dir=desc" \
+  | python -m json.tool</code></pre>
+
+<div class="note"><strong>Order matters and is enforced.</strong> Calling <code>/validate</code>
+before <code>/ingest</code> returns <code>400 raw zone is empty — run ingestion first</code>. Calling
+<code>/index</code> before <code>/validate</code> returns <code>400 processed zone is empty</code>.
+Nothing chains them automatically except Airflow.</div>
+
+<div class="note"><strong><code>?ai=false</code> is not a fallback — it is the fast path.</strong>
+With the AI pass on, <code>POST /validate</code> was measured at <strong>275 seconds for 11
+records</strong> on a 4-CPU CPU-only box, because that is four agent calls per record at roughly 7
+tokens/second. Leave it off unless you are specifically demonstrating the AI layer.</div>
+
+<h2>6.4 Running on a schedule instead (Airflow)</h2>
+<pre><code># The airflow-* services come up with the rest of the stack
+open http://localhost:8081        # admin / admin
+# Unpause "sep_pipeline_orchestration", then press play — or:
+docker compose exec airflow-scheduler airflow dags trigger sep_pipeline_orchestration
+docker compose exec airflow-scheduler airflow dags list
+docker compose exec airflow-scheduler airflow dags next-execution sep_pipeline_orchestration</code></pre>
+<p>The DAG runs at 02:00 UTC daily, retries transient failures three times with exponential backoff,
+and captures each stage's full JSON run summary in the task log. Set
+<code>SEP_PIPELINE_AI=false</code> in <code>.env</code> for fast deterministic scheduled runs.</p>
+
+<h2>6.5 Running a single service without Docker</h2>
+<pre><code>cd services/ingestion
+python -m venv .venv && .venv/Scripts/activate      # Windows
+pip install -r requirements.txt
+# point it at local paths instead of container paths
+export FIXTURES_PATH=./fixtures RAW_DATA_PATH=./_raw AUDIT_LOG_PATH=./_logs/audit.log
+export AI_AGENTS_ENABLED=false DATABASE_URL=
+python main.py                                       # serves on :8001</code></pre>
+<p>Every service is a plain <code>uvicorn</code> app with a <code>__main__</code> block, every path is
+an environment variable, and every external dependency (Postgres, Manticore, the agent layer)
+degrades to a reported-but-non-fatal state when unset. That is FR-26 — each stage independently
+runnable — and it is genuinely true.</p>
+
+<h2>6.6 Interactive API documentation</h2>
+<p>Every service is FastAPI, so each exposes Swagger UI and ReDoc for free — useful in a demo:</p>
+<table>
+<tr><th>Service</th><th>Swagger</th><th>OpenAPI JSON</th></tr>
+<tr><td>api</td><td>http://localhost:8000/docs</td><td>/openapi.json</td></tr>
+<tr><td>ingestion</td><td>http://localhost:8001/docs</td><td>/openapi.json</td></tr>
+<tr><td>validation</td><td>http://localhost:8002/docs</td><td>/openapi.json</td></tr>
+<tr><td>indexing</td><td>http://localhost:8003/docs</td><td>/openapi.json</td></tr>
+<tr><td>ai-agents</td><td>http://localhost:8004/docs</td><td>/openapi.json</td></tr>
+</table>
+
+<div class="page-break"></div>
+<h1>7. The demo — how to present this</h1>
+
+<div class="ok"><strong>The short answer: run the script that already exists.</strong>
+<code>bash demo/warmup.sh</code> ten minutes before, then <code>bash demo/client_demo.sh</code>.
+It is an 11-act guided walkthrough that paces itself, prints what it is about to prove before each
+step, and runs entirely against the live stack. Everything below explains what each act is doing so
+you can narrate it confidently.</div>
+
+<h2>7.1 The timeline</h2>
+<table>
+<tr><th style="width:16%">When</th><th style="width:34%">Do this</th><th>Why</th></tr>
+<tr><td>Night before</td><td><code>docker compose up --build -d</code> and let it finish</td><td>The 25-minute cold start must never happen in front of an audience.</td></tr>
+<tr><td>Night before</td><td><code>bash demo/client_demo.sh --fast</code> as a dry run</td><td>Confirms every act works on today's data. ~6 minutes.</td></tr>
+<tr><td>T-15 min</td><td><code>docker compose ps</code> — confirm all healthy</td><td>Anything not healthy, restart it now.</td></tr>
+<tr><td>T-10 min</td><td><code>bash demo/warmup.sh</code></td><td>Loads the model into RAM. Ollama unloads it after ~5 idle minutes, so earlier does not help.</td></tr>
+<tr><td>T-0</td><td><code>bash demo/client_demo.sh</code></td><td>Full run, ~20 minutes with the AI acts.</td></tr>
+</table>
+
+<h2>7.2 The eleven acts, and what each one proves</h2>
+<table>
+<tr><th style="width:6%">Act</th><th style="width:24%">Title</th><th>The point you are making</th></tr>
+<tr><td>1</td><td>The platform</td><td>Eleven containers, all open source, all local. No cloud dependency, no per-call API cost, no data leaving the machine. Every one reports a real healthcheck.</td></tr>
+<tr><td>2</td><td>Ingestion</td><td>11 records from <em>two different source formats at once</em> — 6 JSON, 5 parsed from ETSI's genuine published CSV layout. "This is the same file you would download from ipr.etsi.org today."</td></tr>
+<tr><td>3</td><td>Validation — the quality gate</td><td><strong>The strongest act.</strong> 8 valid, 2 rejected, 1 skipped as duplicate. The two rejections come from <em>each source format</em>, proving one rule set governs both. The duplicate was caught on a composite key, not a naive patent-number match — because the same patent legitimately appears against several specifications.</td></tr>
+<tr><td>4</td><td>Derived intelligence</td><td>A live SQL query showing <code>series</code>, <code>gen</code>, and <code>overdeclared</code> columns the source data never contained. TS 38.x→5G, TS 36.x→4G. Nobody tagged these. <code>overdeclared = t</code> is a commercially meaningful signal in licensing negotiations.</td></tr>
+<tr><td>5</td><td>Indexing and search</td><td>Query Manticore directly over the MySQL wire protocol, bypassing our own code — so the relevance ranking is demonstrably a real search engine's, not something hand-rolled.</td></tr>
+<tr><td>6</td><td>The API, and the fact that it is locked</td><td>Filter/sort/paginate, then three curls side by side: no key → 401, wrong key → 401, correct key → 200. Close with: there is no route in the entire service that can modify a record.</td></tr>
+<tr><td>7</td><td>Audit trail</td><td>Rows written by a <em>PostgreSQL trigger</em>, not application code. "Application code can forget or be bypassed. A database trigger cannot." Then the run-level ledger.</td></tr>
+<tr><td>8</td><td>The AI layer</td><td><code>/config</code> proves what it is wired to — no OpenAI, no Anthropic, no external API. Then reveal the classification started at minute zero: it identified 5G from the specification number alone, with <code>fallback_used: false</code>. <strong>That field is the one that matters.</strong></td></tr>
+<tr><td>9</td><td>Resilience — breaking it on purpose</td><td>Stop Ollama mid-demo. Same call returns <strong>HTTP 200, not a crash</strong>, with <code>fallback_used: true</code>. Then show the core pipeline is entirely unaffected. "AI enhances this system; it does not gate it."</td></tr>
+<tr><td>10</td><td>Automation</td><td>Airflow DAG list and next execution. Then open the UI at :8081 and show the graph and a task log carrying the same counts produced by hand in acts 2-5.</td></tr>
+<tr><td>11</td><td>Engineering quality</td><td>226 tests across six suites, all in CI on every push. Offer to run <code>pytest tests/integration -v</code> live — it drives the real stack over real HTTP with no mocks and asserts the exact numbers just shown.</td></tr>
+</table>
+
+<h2>7.3 Handling the hard questions</h2>
+<table>
+<tr><th style="width:38%">If they ask…</th><th>Say</th></tr>
+<tr><td>"Is this real ETSI data?"</td><td>"The <em>format</em> is exactly real — this is ETSI's published ISLD-export column layout, and the parser handles it as-is. The <em>rows</em> are representative samples. Dropping a real export in requires no code change. What is not automated is the download: ipr.etsi.org returns 403 to scripted requests."</td></tr>
+<tr><td>"Why is the AI so slow?"</td><td>"Four CPUs, no GPU, roughly 7 tokens per second. The model is a configuration value — on a GPU host the same call is sub-second. The architecture is unaffected."</td></tr>
+<tr><td>"Can the AI corrupt the registry?"</td><td>"Structurally, no. It only writes fields the deterministic rules left empty, it can never overwrite a derived value, drop a record, set the over-declaration flag, or steer an index run. Each of those is pinned by a test. We removed one column from its reach after a live run wrote a plausible-but-wrong external identifier."</td></tr>
+<tr><td>"Where's the UI?"</td><td>Answer plainly: "Not built. The API it would consume is complete, documented, and locked — <code>/docs</code> is live Swagger. The frontend is the next piece of work." Do not improvise around this.</td></tr>
+<tr><td>"What about monitoring?"</td><td>"Today it's the <code>pipeline_runs</code> table, the trigger-enforced <code>audit_log</code>, and JSONL audit files. Prometheus and Grafana are named in the brief and are not built."</td></tr>
+</table>
+
+<h2>7.4 If something breaks live</h2>
+<table>
+<tr><th style="width:34%">Symptom</th><th>Fix</th></tr>
+<tr><td><code>docker compose up</code> exits instantly with a variable error</td><td><code>.env</code> is missing. <code>cp .env.example .env</code>. This is intentional (NFR-06).</td></tr>
+<tr><td>A stage returns <code>400 ... is empty</code></td><td>You skipped the previous stage. Run them in order.</td></tr>
+<tr><td>Agent returns <code>fallback_used: true</code></td><td>Model is cold or CPU-starved. Re-run <code>demo/warmup.sh</code>, or continue with <code>--fast</code> and tell the resilience story instead — a fallback <em>is</em> correct behaviour.</td></tr>
+<tr><td><code>ai-agents</code> container exits at boot</td><td>The smoke test found no models. <code>docker compose up ollama-init</code> and wait for <code>Exited (0)</code>.</td></tr>
+<tr><td>Airflow webserver crash-loops</td><td>Do not override <code>AIRFLOW_HOME</code>. The volumes must mount under the image's own <code>/opt/airflow</code>, or Docker creates root-owned dirs the UID-50000 container cannot write. See <code>AIRFLOW_SETUP.md</code>.</td></tr>
+<tr><td>Everything is slow</td><td>Docker Desktop → Settings → Resources: raise to 8 GB RAM and 6 CPUs. Ollama alone holds ~2.1 GiB.</td></tr>
+</table>
+
+<div class="page-break"></div>
+<h1>8. Testing</h1>
+
+<h2>8.1 Verified results</h2>
+<p>All five offline suites were executed while writing this document, in a clean Python 3.11
+virtualenv, with no Docker, no database, and no Ollama running.</p>
+<table>
+<tr><th style="width:24%">Suite</th><th style="width:12%">Tests</th><th style="width:14%">Result</th><th>Covers</th></tr>
+<tr><td><code>services/ingestion</code></td><td>34</td><td><span class="tag t-done">PASS 11.96s</span></td><td>FR-01 both source formats, FR-03 raw zone + S3, FR-04 audit logging, FR-26</td></tr>
+<tr><td><code>services/validation</code></td><td>81</td><td><span class="tag t-done">PASS 38.44s</span></td><td>FR-05/06/07/09 schema + reports, FR-08 dedup incl. false positives, FR-10/11 derivation, FR-12 over-declaration, source-format parity, AI Layer 1 contract</td></tr>
+<tr><td><code>services/api</code></td><td>43</td><td><span class="tag t-done">PASS 26.77s</span></td><td>FR-16/17 filter + sort building, FR-21 lookup, FR-22 search + semantic path, FR-23 pagination, NFR-07 auth</td></tr>
+<tr><td><code>services/indexing</code></td><td>14</td><td><span class="tag t-done">PASS 0.80s</span></td><td>FR-18/19/20 indexing, stable ids, immediate searchability; NFR-13 partial failure; AI Layer 2 advisory-only contract</td></tr>
+<tr><td><code>services/ai-agents</code></td><td>32</td><td><span class="tag t-done">PASS 10.51s</span></td><td>Endpoint shapes and the degradation contract with Ollama at a closed port</td></tr>
+<tr><td><code>tests/integration</code></td><td>22</td><td><span class="tag t-part">NOT RUN</span></td><td>Real stack over real HTTP. Requires Docker, which was not running on this machine.</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>226</strong></td><td><strong>204 verified passing</strong></td><td></td></tr>
+</table>
+
+<h2>8.2 Running them yourself</h2>
+<pre><code># Offline suites — no Docker needed. Each service has its own dependency set.
+cd services/ingestion  && pip install -r requirements.txt && pytest tests/ -v
+cd services/validation && pip install -r requirements.txt && pytest tests/ -v
+cd services/api        && pip install -r requirements.txt && pytest tests/ -v
+cd services/indexing   && pip install -r requirements.txt && pytest tests/ -v
+cd services/ai-agents  && pip install -r requirements.txt && pytest tests/ -v
+
+# Integration — the stack must already be running
+export API_KEY=$(grep '^API_KEY=' .env | cut -d= -f2)
+pip install -r tests/integration/requirements.txt
+pytest tests/integration -v</code></pre>
+
+<h2>8.3 What the tests deliberately do not cover</h2>
+<ul>
+<li><strong>Model quality.</strong> The AI suite proves degradation, never that the LLM is correct. Verifying quality needs a 2.2 GB pull and belongs in a manual run.</li>
+<li><strong>Load and scale.</strong> Nothing has been run beyond ~11 records. NFR-14 (full ETSI dataset in 30 min) and NFR-16 (indexing under 5 min) are <strong>unverified at realistic scale</strong>.</li>
+<li><strong>Code coverage.</strong> No coverage tool runs, no threshold is enforced.</li>
+<li><strong>Linting and typing.</strong> No ruff, flake8, black, or mypy job exists.</li>
+<li><strong>The four <code>ai_agents.py</code> copies staying identical.</strong> Enforced by a comment only.</li>
+</ul>
+
+<div class="page-break"></div>
+<h1>9. Open source &amp; licensing status</h1>
+
+<div class="ok"><strong>Every component in the running stack is OSI-approved open source, and the
+system requires no external API key or paid service to run.</strong> That is a genuine, defensible
+claim — and it was arrived at deliberately, not by accident.</div>
+
+<h2>9.1 Component licences</h2>
+<table>
+<tr><th style="width:22%">Component</th><th style="width:14%">Version</th><th style="width:16%">Licence</th><th style="width:8%">OSI</th><th>Note</th></tr>
+<tr><td>Python</td><td>3.11.9-slim</td><td>PSF</td><td>Yes</td><td>Runtime for all five services</td></tr>
+<tr><td>FastAPI / Starlette</td><td>0.135.3</td><td>MIT</td><td>Yes</td><td>Every service's HTTP layer</td></tr>
+<tr><td>Uvicorn</td><td>0.44.0</td><td>BSD-3</td><td>Yes</td><td>ASGI server</td></tr>
+<tr><td>Pydantic</td><td>2.13.1</td><td>MIT</td><td>Yes</td><td>Schema enforcement everywhere</td></tr>
+<tr><td>psycopg</td><td>3.2+</td><td>LGPL-3.0</td><td>Yes</td><td>PostgreSQL driver</td></tr>
+<tr><td>LangChain (core + ollama)</td><td>0.3+</td><td>MIT</td><td>Yes</td><td>All nine agents are LangChain Runnables</td></tr>
+<tr><td>boto3</td><td>1.34+</td><td>Apache-2.0</td><td>Yes</td><td>Optional S3 archival only</td></tr>
+<tr><td>PostgreSQL</td><td>15-alpine</td><td>PostgreSQL Licence</td><td>Yes</td><td>Liberal, BSD-like</td></tr>
+<tr><td><strong>Manticore Search</strong></td><td>6.3.0</td><td>GPLv2 / AGPLv3</td><td><strong>Yes</strong></td><td><strong>The key decision.</strong> See §9.2.</td></tr>
+<tr><td>Ollama</td><td>latest</td><td>MIT</td><td>Yes</td><td>Local inference runtime</td></tr>
+<tr><td>qwen2.5:3b</td><td>—</td><td>Apache-2.0</td><td>Yes</td><td>Model weights, freely redistributable</td></tr>
+<tr><td>nomic-embed-text</td><td>—</td><td>Apache-2.0</td><td>Yes</td><td>Embedding model</td></tr>
+<tr><td>Apache Airflow</td><td>2.7.3</td><td>Apache-2.0</td><td>Yes</td><td>Orchestration</td></tr>
+<tr><td>Docker Engine / Compose</td><td>24+ / v2.20+</td><td>Apache-2.0</td><td>Yes</td><td>See the caveat below</td></tr>
+<tr><td>pytest</td><td>8.3+</td><td>MIT</td><td>Yes</td><td>All 226 tests</td></tr>
+</table>
+
+<h2>9.2 The one decision worth defending: Manticore, not Elasticsearch</h2>
+<p>The project's own requirements document (FR-15, FR-22) names Elasticsearch. The implementation
+uses Manticore Search instead, and that is <strong>correct</strong>, not a shortfall:</p>
+<ul>
+<li>In January 2021, from version 7.11, Elastic relicensed Elasticsearch and Kibana from Apache 2.0
+to the Server Side Public License and the Elastic License. <strong>Neither is OSI-approved</strong>,
+because both discriminate against cloud and managed-service deployment.</li>
+<li>Manticore 6.3 is GPLv2/AGPLv3 — genuinely open source — and provides everything this pipeline
+uses: MySQL wire protocol on 9306, HTTP JSON on 9308, BM25 full-text ranking, and native HNSW/KNN
+vector search for the semantic layer.</li>
+<li>An audit of <code>services/indexing/main.py</code> confirms no Elasticsearch-specific DSL,
+aggregation, or Painless script is used, so nothing is lost.</li>
+</ul>
+<p>Interpret the requirement as "an open-source full-text search engine". Read literally, FR-15 would
+force a licence violation of the project's own open-source constraint.</p>
+
+<h2>9.3 Caveats to the "fully open source" claim</h2>
+<div class="note">
+<ul style="margin:0">
+<li><strong>Docker Desktop</strong> (the GUI) requires a paid subscription for organisations with
+&gt;250 employees or &gt;$10M revenue. Docker <em>Engine</em> is Apache-2.0. For production, run Engine
+directly on Linux, or use Colima or Rancher Desktop.</li>
+<li><strong>ELK is a trap.</strong> The brief names the ELK stack for logging. Logstash and Kibana
+carry the same SSPL/Elastic licence as Elasticsearch and would <strong>break</strong> the open-source
+guarantee. If centralised logging is added, use <strong>Grafana Loki + Promtail</strong> (AGPLv3).</li>
+<li><strong>Grafana edition matters.</strong> <code>grafana/grafana-oss</code> is AGPLv3;
+<code>grafana-enterprise</code> bundles proprietary features. Pin the OSS image explicitly.</li>
+<li><strong>The repository has no LICENCE file.</strong> Every dependency is open source, but the
+project's own code is currently unlicensed — which by default means "all rights reserved". Add an
+explicit licence before publishing.</li>
+<li><strong><code>docs/OPEN_SOURCE_AUDIT.md</code> is partly stale.</strong> It still audits the
+TypeScript dependencies (Vercel AI SDK, Zod, Hono) removed in the 2026-08-24 Python port, and
+Prometheus/Grafana which were never added. Its Elasticsearch reasoning remains sound.</li>
+</ul>
+</div>
+
+<div class="page-break"></div>
+<h1>Appendix A — Environment variable reference</h1>
+<table>
+<tr><th style="width:28%">Variable</th><th style="width:12%">Default</th><th style="width:20%">Read by</th><th>Effect</th></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">Required — no fallback, compose fails without these</td></tr>
+<tr><td><code>POSTGRES_USER</code> / <code>_PASSWORD</code> / <code>_DB</code></td><td>none</td><td>all + postgres</td><td>Registry credentials. NFR-06.</td></tr>
+<tr><td><code>API_KEY</code></td><td>none</td><td>api</td><td><code>X-API-Key</code> on every data route. Unset → all routes 503.</td></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">AI layer</td></tr>
+<tr><td><code>AI_AGENTS_URL</code></td><td>http://ai-agents:8004</td><td>4 pipeline services</td><td>Unset → AI entirely off</td></tr>
+<tr><td><code>AI_AGENTS_ENABLED</code></td><td>true</td><td>4 pipeline services</td><td>Master switch</td></tr>
+<tr><td><code>AI_AGENTS_TIMEOUT_SECONDS</code></td><td>180</td><td>4 pipeline services</td><td>Per-call ceiling from a stage</td></tr>
+<tr><td><code>AI_AGENTS_PROBE_TIMEOUT_SECONDS</code></td><td>3</td><td>4 pipeline services</td><td>One liveness probe per run</td></tr>
+<tr><td><code>AI_ENRICHMENT_MAX_RECORDS</code></td><td>25</td><td>validation</td><td>Cap on records enriched per run</td></tr>
+<tr><td><code>AI_DEDUP_MAX_CANDIDATES</code></td><td>10</td><td>validation</td><td>Semantic dedup shortlist size</td></tr>
+<tr><td><code>AI_DEDUP_THRESHOLD</code></td><td>0.90</td><td>validation</td><td>Cosine similarity cut-off</td></tr>
+<tr><td><code>DRIFT_Z_SCORE</code></td><td>2.0</td><td>ingestion</td><td>Std devs treated as significant drift</td></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">Ollama</td></tr>
+<tr><td><code>OLLAMA_HOST</code></td><td>http://ollama:11434/api</td><td>ai-agents</td><td>The <code>/api</code> suffix is historical and stripped at read time</td></tr>
+<tr><td><code>OLLAMA_GENERATION_MODEL</code></td><td>qwen2.5:3b</td><td>ai-agents</td><td>Swap for a larger model on a GPU host</td></tr>
+<tr><td><code>OLLAMA_EMBEDDING_MODEL</code></td><td>nomic-embed-text</td><td>ai-agents</td><td>Used by dedup + semantic search</td></tr>
+<tr><td><code>FALLBACK_TIMEOUT_MS</code></td><td>150000</td><td>ai-agents</td><td>Per-agent budget before falling back. 8000 default in code is far too low for CPU.</td></tr>
+<tr><td><code>SKIP_SMOKE_TEST</code></td><td>unset</td><td>ai-agents</td><td>Set <code>true</code> to skip the boot-time model check</td></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">Storage &amp; paths</td></tr>
+<tr><td><code>MANTICORE_URL</code></td><td>http://manticoresearch:9308</td><td>indexing, api</td><td>HTTP JSON interface</td></tr>
+<tr><td><code>INDEX_NAME</code></td><td>sep_records</td><td>indexing, api</td><td>Manticore index name</td></tr>
+<tr><td><code>FIXTURES_PATH</code> / <code>ETSI_CSV_PATH</code></td><td>/app/fixtures[/etsi_csv]</td><td>ingestion</td><td>CSV path is optional; absent = zero CSV records</td></tr>
+<tr><td><code>RAW_DATA_PATH</code> / <code>PROCESSED_DATA_PATH</code></td><td>/app/data/raw[processed]</td><td>ingestion, validation, indexing</td><td>The two data zones</td></tr>
+<tr><td><code>SCHEMA_PATH</code></td><td>/app/docs/data_schema.md</td><td>validation</td><td>Reported in <code>/health</code></td></tr>
+<tr><td><code>AUDIT_LOG_PATH</code></td><td>per service</td><td>all</td><td>JSONL audit destination</td></tr>
+<tr><td><code>MAX_PAGE_SIZE</code></td><td>100</td><td>api</td><td>Hard cap on <code>limit</code>; exceeding it is a 422</td></tr>
+<tr><td><code>PIPELINE_VERSION</code></td><td>0.1.0</td><td>all</td><td>Stamped on records and runs</td></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">Optional S3 archival (FR-03) — leave blank to disable</td></tr>
+<tr><td><code>RAW_DATA_S3_BUCKET</code> / <code>_PREFIX</code></td><td>"" / raw/</td><td>ingestion</td><td>Empty bucket = feature off</td></tr>
+<tr><td><code>AWS_ACCESS_KEY_ID</code> / <code>_SECRET_ACCESS_KEY</code> / <code>AWS_DEFAULT_REGION</code></td><td>—</td><td>ingestion</td><td>Use a scoped IAM user limited to this one bucket</td></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">Airflow</td></tr>
+<tr><td><code>SEP_PIPELINE_AI</code></td><td>true</td><td>DAG</td><td><code>false</code> appends <code>?ai=false</code> to every task</td></tr>
+<tr><td><code>AIRFLOW_WWW_USER_USERNAME</code> / <code>_PASSWORD</code></td><td>admin / admin</td><td>airflow-init</td><td>UI login</td></tr>
+<tr><td><code>AIRFLOW__WEBSERVER__SECRET_KEY</code></td><td>local-only default</td><td>webserver, scheduler</td><td>Signs the session cookie — replace before exposing</td></tr>
+<tr><td><code>AIRFLOW_HOME</code></td><td><strong>do not set</strong></td><td>—</td><td>Overriding it breaks the webserver with a permission error on <code>/&lt;home&gt;/logs/scheduler</code></td></tr>
+</table>
+
+<div class="page-break"></div>
+<h1>Appendix B — HTTP endpoint reference</h1>
+<table>
+<tr><th style="width:8%">Port</th><th style="width:28%">Endpoint</th><th style="width:8%">Auth</th><th>Purpose</th></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">api — 8000 · the public read-only query layer</td></tr>
+<tr><td>8000</td><td><code>GET /health</code></td><td>open</td><td>Liveness + backend reachability + <code>api_key_configured</code></td></tr>
+<tr><td>8000</td><td><code>GET /records</code></td><td>X-API-Key</td><td>Filter (company, standard, release, technology, status), sort (4 whitelisted columns), paginate (limit ≤100, offset)</td></tr>
+<tr><td>8000</td><td><code>GET /records/{declaration_id}</code></td><td>X-API-Key</td><td>Single record; 404 if absent</td></tr>
+<tr><td>8000</td><td><code>GET /search?q=&amp;limit=&amp;offset=</code></td><td>X-API-Key</td><td>BM25 full-text over Manticore. The fast path (~15 ms).</td></tr>
+<tr><td>8000</td><td><code>GET /search/semantic?q=&amp;top_k=&amp;rank=</code></td><td>X-API-Key</td><td>Manticore retrieval + LLM re-rank. Slow by construction (30-150 s on CPU). <code>rank=true</code> adds a second agent call.</td></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">ingestion — 8001</td></tr>
+<tr><td>8001</td><td><code>GET /health</code></td><td>open</td><td>Also reports CSV files found, S3 config, AI state</td></tr>
+<tr><td>8001</td><td><code>POST /ingest?ai=</code></td><td>open</td><td>Land all source records into the raw zone</td></tr>
+<tr><td>8001</td><td><code>GET /records</code> · <code>GET /records/{id}</code></td><td>open</td><td>Inspect the raw zone</td></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">validation — 8002</td></tr>
+<tr><td>8002</td><td><code>GET /health</code></td><td>open</td><td>Also reports schema readability</td></tr>
+<tr><td>8002</td><td><code>POST /validate?ai=</code></td><td>open</td><td>Validate, derive, dedup, flag, enrich, persist. Returns the full pass/fail/skip report.</td></tr>
+<tr><td>8002</td><td><code>GET /status</code></td><td>open</td><td>Counts across raw zone, processed zone, and Postgres</td></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">indexing — 8003</td></tr>
+<tr><td>8003</td><td><code>GET /health</code></td><td>open</td><td>Also reports Manticore reachability</td></tr>
+<tr><td>8003</td><td><code>POST /index?ai=</code></td><td>open</td><td>Index the processed zone; flushes so results are immediately searchable</td></tr>
+<tr><td>8003</td><td><code>GET /search</code> · <code>GET /candidates</code> · <code>GET /stats</code></td><td>open</td><td>Control-plane search, agent-shaped candidates, doc count</td></tr>
+<tr><td colspan="4" style="background:#eaf0f8;font-weight:600">ai-agents — 8004</td></tr>
+<tr><td>8004</td><td><code>GET /health</code> · <code>GET /config</code></td><td>open</td><td><code>/config</code> proves which models are wired in</td></tr>
+<tr><td>8004</td><td><code>POST /enrichment/{classification|metadata-tagging|over-declaration|deduplication}</code></td><td>open</td><td>Layer 1</td></tr>
+<tr><td>8004</td><td><code>POST /devops/{smart-triggers|failure-analysis|data-drift}</code></td><td>open</td><td>Layer 2</td></tr>
+<tr><td>8004</td><td><code>POST /search/{semantic-search|smart-ranking}</code></td><td>open</td><td>Layer 3</td></tr>
+</table>
+
+<div class="note"><strong>Only <code>api</code> (8000) is authenticated.</strong> Ports 8001-8004 are
+control-plane endpoints with no auth at all — anyone who can reach them can trigger a pipeline run.
+That is acceptable for a localhost demo and <strong>is not acceptable for a deployed system</strong>.
+It is listed as a gap in the companion document.</div>
+
+<hr style="margin-top:30px;border:none;border-top:2px solid #0d2f5e">
+<p class="small" style="text-align:center;margin-top:12px">
+SEP Registry Pipeline — Complete Technical Documentation · Generated 30 August 2026<br>
+Companion document: <strong>SEP_Pipeline_Gap_Analysis.pdf</strong> — everything not yet built, with
+effort estimates.<br>
+Diagram sources: <code>docs/diagrams/*.mmd</code>
+</p>
+
+<script>
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'base',
+    themeVariables: {
+      primaryColor: '#eaf0f8', primaryTextColor: '#12263f', primaryBorderColor: '#16406f',
+      lineColor: '#4a5a70', secondaryColor: '#f7f9fc', tertiaryColor: '#ffffff',
+      fontFamily: 'Segoe UI, Arial, sans-serif', fontSize: '13px'
+    },
+    flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' },
+    sequence:  { useMaxWidth: true, actorMargin: 34, width: 145 },
+    er:        { useMaxWidth: true, layoutDirection: 'TB', entityPadding: 10 }
+  });
+</script>
+</body>
+</html>
